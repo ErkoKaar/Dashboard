@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTasksClient } from "@/lib/supabase/tasksClient";
 import { todayDate } from "@/lib/date";
 import { groupTodayHabits, HABIT_COLUMNS, type TodayHabit } from "@/lib/today";
+import { WEEK_HABITS_KEY } from "@/lib/queries/useWeekHabits";
 
 export type { TodayHabit };
 
@@ -46,6 +47,10 @@ export function useToggleHabit() {
 
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: TODAY_HABITS_KEY }),
+    onSuccess: () => {
+      // Habits-vaate nädalatabel loeb samu logisid.
+      queryClient.invalidateQueries({ queryKey: WEEK_HABITS_KEY });
+      return queryClient.invalidateQueries({ queryKey: TODAY_HABITS_KEY });
+    },
   });
 }

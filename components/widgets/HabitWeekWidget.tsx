@@ -1,0 +1,437 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Check, Repeat } from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { WidgetTitle } from "@/components/ui/WidgetTitle";
+import { SegmentedMeter } from "@/components/ui/SegmentedMeter";
+import { getCurrentWeekDates, todayDate, type WeekDay } from "@/lib/date";
+import { useCountUp } from "@/lib/useCountUp";
+import {
+  NOTE_MAX_LENGTH,
+  useSaveDayNote,
+  useToggleHabitLog,
+  useWeekHabits,
+  useWeekNotes,
+  type WeekHabitColumn,
+} from "@/lib/queries/useWeekHabits";
+
+// Habits-vaade: jooksva nädala tabel. Rida = päev, veerg = habit (alamhabitid ülemise nime all),
+// lisaks päeva täituvus ja vaba märkus. Tänast ja möödunud päevi saab märkida, tulevased on lukus.
+
+const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
+const DAY_MONTH = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const MONTH = new Intl.DateTimeFormat("en-GB", { month: "short" });
+const FULL_DAY = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
+/** Kohalik kesköö: "2026-12-07" üksi loetaks UTC-na ja nihkuks läänepoolses ajavööndis eelmisesse päeva. */
+const parseDay = (date: string) => new Date(`${date}T00:00:00`);
+
+const percentOf = (done: number, total: number) =>
+  total > 0 ? Math.round((done / total) * 100) : 0;
+
+const HEAD =
+  "px-2 pb-2.5 align-bottom text-[11px] font-medium uppercase tracking-[0.08em] text-muted";
+const CELL = "border-t border-white/[0.06] px-2 py-1";
+// Kui tabel ei mahu ära (kitsas ekraan või palju habiteid), keritakse seda külgsuunas ja kuupäev jääb
+// paigale. Kattev taust tuleb alles siis, kui tabelit on päriselt keritud (data-scrolled): läbipaistval
+// klaasil paistaks ühtlane taust muidu eraldi ribana.
+const STICKY = "sticky left-0 z-10 transition-colors duration-200";
+const STICKY_BG = "group-data-[scrolled=true]/scroll:bg-[rgb(9_17_22/0.96)]";
+const STICKY_BG_TODAY = "group-data-[scrolled=true]/scroll:bg-[rgb(20_28_33/0.97)]";
+const TODAY_TONE = "bg-white/[0.045]";
+
+export function HabitWeekWidget() {
+  const week = getCurrentWeekDates();
+  const today = todayDate();
+  const weekStart = week[0].date;
+
+  const { data, isLoading, error } = useWeekHabits(week);
+  const notes = useWeekNotes(week);
+  const toggle = useToggleHabitLog(weekStart);
+  const saveNote = useSaveDayNote(weekStart);
+
+  const groups = data?.groups ?? [];
+  const columns = groups.flatMap((group) => group.habits);
+  const hasParents = groups.some((group) => group.parent);
+  const headRows = hasParents ? 2 : 1;
+  const [scrolled, setScrolled] = useState(false);
+
+  // Nädala seis arvestab ainult kätte jõudnud päevi, muidu oleks esmaspäeval lagi 14%.
+  const elapsed = week.filter((day) => day.date <= today);
+  const checkIns = elapsed.reduce((sum, day) => sum + (data?.done[day.date]?.length ?? 0), 0);
+
+  return (
+    <Card>
+      <div className="mb-6 flex shrink-0 flex-wrap items-end justify-between gap-x-8 gap-y-4">
+        <div>
+          <WidgetTitle icon={Repeat} href="https://taskzen-phi.vercel.app/tasks/habits">
+            Habits
+          </WidgetTitle>
+          <p className="mt-3 font-display text-3xl font-semibold leading-none tracking-[-0.03em] text-foreground [font-stretch:92%] sm:text-4xl">
+            This week
+          </p>
+          <p className="mt-2 font-mono text-xs text-muted">
+            {DAY_MONTH.format(parseDay(weekStart))} – {DAY_MONTH.format(parseDay(week[6].date))}
+          </p>
+        </div>
+        {columns.length > 0 && (
+          <WeekScore done={checkIns} total={elapsed.length * columns.length} />
+        )}
+      </div>
+
+      {isLoading ? (
+        <Skeleton className="h-80 w-full" />
+      ) : error ? (
+        <p className="text-sm text-destructive">Habitite laadimine ebaõnnestus.</p>
+      ) : columns.length === 0 ? (
+        <p className="text-sm text-muted">Aktiivseid habiteid pole.</p>
+      ) : (
+        <div
+          data-scrolled={scrolled}
+          onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}
+          className="group/scroll overflow-x-auto"
+        >
+          <table className="w-full border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr>
+                <th
+                  scope="col"
+                  rowSpan={headRows}
+                  className={`${HEAD} ${STICKY} ${STICKY_BG} text-left`}
+                >
+                  Date
+                </th>
+                <th scope="col" rowSpan={headRows} className={`${HEAD} text-left`}>
+                  Progress
+                </th>
+                {groups.map((group) =>
+                  group.parent ? (
+                    <th
+                      key={group.id}
+                      scope="colgroup"
+                      colSpan={group.habits.length}
+                      className="px-2 pb-1.5 align-bottom"
+                    >
+                      <span
+                        title={group.name}
+                        className="block truncate border-b border-white/15 pb-1.5 text-center text-[11px] font-medium uppercase tracking-[0.08em] text-muted"
+                      >
+                        {group.name}
+                      </span>
+                    </th>
+                  ) : (
+                    <th
+                      key={group.id}
+                      scope="col"
+                      rowSpan={headRows}
+                      className="px-1 pb-2.5 align-bottom"
+                    >
+                      <HabitLabel name={group.name} />
+                    </th>
+                  ),
+                )}
+                <th scope="col" rowSpan={headRows} className={`${HEAD} pl-4 text-left`}>
+                  Notes
+                </th>
+              </tr>
+              {hasParents && (
+                <tr>
+                  {groups
+                    .filter((group) => group.parent)
+                    .flatMap((group) => group.habits)
+                    .map((habit) => (
+                      <th key={habit.id} scope="col" className="px-1 pb-2.5 align-bottom">
+                        <HabitLabel name={habit.name} />
+                      </th>
+                    ))}
+                </tr>
+              )}
+            </thead>
+
+            <tbody>
+              {week.map((day, index) => (
+                <DayRow
+                  key={day.date}
+                  day={day}
+                  index={index}
+                  timing={day.date === today ? "today" : day.date < today ? "past" : "future"}
+                  columns={columns}
+                  doneIds={data?.done[day.date] ?? []}
+                  note={notes.data?.[day.date] ?? ""}
+                  // Kuni märkmed pole kohal, on väli lukus: muidu kirjutaks uus tekst olemasoleva üle.
+                  notesReady={notes.isSuccess}
+                  onToggle={(habitId, done) => toggle.mutate({ habitId, date: day.date, done })}
+                  onSaveNote={(note) => saveNote.mutate({ date: day.date, note })}
+                />
+              ))}
+            </tbody>
+
+            <tfoot>
+              <tr>
+                <th
+                  scope="row"
+                  className={`${STICKY} ${STICKY_BG} border-t border-white/10 px-2 pt-3 text-left text-[11px] font-medium uppercase tracking-[0.08em] text-muted`}
+                >
+                  Days done
+                </th>
+                <td className="border-t border-white/10" />
+                {columns.map((habit) => {
+                  const days = elapsed.filter((day) =>
+                    data?.done[day.date]?.includes(habit.id),
+                  ).length;
+                  return (
+                    <td
+                      key={habit.id}
+                      className="border-t border-white/10 px-1 pt-3 text-center font-mono text-xs tabular-nums"
+                    >
+                      <span className={days > 0 ? "text-foreground" : "text-muted"}>{days}</span>
+                      <span className="text-muted/60">/{elapsed.length}</span>
+                    </td>
+                  );
+                })}
+                <td className="border-t border-white/10" />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+
+      {toggle.error && <p className="mt-3 text-sm text-destructive">Toiming ebaõnnestus.</p>}
+      {notes.error && (
+        <p className="mt-3 text-sm text-destructive">Märkmete laadimine ebaõnnestus.</p>
+      )}
+      {saveNote.error && (
+        <p className="mt-3 text-sm text-destructive">Märkuse salvestamine ebaõnnestus.</p>
+      )}
+    </Card>
+  );
+}
+
+function WeekScore({ done, total }: { done: number; total: number }) {
+  const percent = useCountUp(percentOf(done, total));
+
+  return (
+    <div className="text-right">
+      <p className="font-display text-4xl font-semibold leading-none tracking-[-0.03em] text-foreground [font-stretch:92%] sm:text-5xl">
+        <span className="tabular-nums">{Math.round(percent)}</span>
+        <span className="ml-0.5 text-2xl text-muted sm:text-3xl">%</span>
+      </p>
+      <p className="mt-2 font-mono text-xs text-muted">
+        {done}/{total} check-ins
+      </p>
+    </div>
+  );
+}
+
+/** Veeru päis: nimi kuni kolmel real, täisnimi title'is. */
+function HabitLabel({ name }: { name: string }) {
+  return (
+    <span
+      title={name}
+      className="mx-auto line-clamp-3 w-14 text-center text-[11px] font-medium leading-tight text-foreground/80 [overflow-wrap:anywhere] sm:w-[4.5rem]"
+    >
+      {name}
+    </span>
+  );
+}
+
+interface DayRowProps {
+  day: WeekDay;
+  index: number;
+  timing: "past" | "today" | "future";
+  columns: WeekHabitColumn[];
+  doneIds: string[];
+  note: string;
+  notesReady: boolean;
+  onToggle: (habitId: string, done: boolean) => void;
+  onSaveNote: (note: string) => void;
+}
+
+function DayRow({
+  day,
+  index,
+  timing,
+  columns,
+  doneIds,
+  note,
+  notesReady,
+  onToggle,
+  onSaveNote,
+}: DayRowProps) {
+  const date = parseDay(day.date);
+  const isToday = timing === "today";
+  const isFuture = timing === "future";
+  const done = columns.filter((habit) => doneIds.includes(habit.id)).length;
+  const target = percentOf(done, columns.length);
+  const percent = useCountUp(target);
+  const dayLabel = FULL_DAY.format(date);
+  const tone = isToday ? TODAY_TONE : "";
+
+  return (
+    <tr className="animate-rise-in" style={{ animationDelay: `${80 + index * 45}ms` }}>
+      <th
+        scope="row"
+        className={`${CELL} ${STICKY} ${isToday ? `${TODAY_TONE} ${STICKY_BG_TODAY}` : STICKY_BG} whitespace-nowrap rounded-l-xl pr-2 text-left font-normal sm:pr-4`}
+      >
+        <span className="flex items-center gap-2">
+          <span
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${isToday ? "bg-accent-bright" : "bg-transparent"}`}
+            aria-hidden
+          />
+          <span className={`w-9 font-medium ${isFuture ? "text-muted/60" : "text-foreground"}`}>
+            {WEEKDAY.format(date)}
+          </span>
+          <span className={isFuture ? "text-muted/50" : "text-muted"}>
+            {date.getDate()}
+            {/* Telefonis jääb kuu ära, et habititele jääks rohkem laiust. */}
+            <span className="max-sm:hidden"> {MONTH.format(date)}</span>
+          </span>
+          {isToday && <span className="sr-only">, täna</span>}
+        </span>
+      </th>
+
+      <td className={`${CELL} ${tone}`}>
+        <div className="flex items-center gap-3">
+          <div className="hidden w-36 sm:block">
+            <SegmentedMeter
+              totalSegments={10}
+              segments={[
+                { value: done, color: target === 100 ? "var(--positive)" : "var(--accent)" },
+                // Hele läbipaistev toon: surface-hover kaoks tänase rea heledamal taustal ära.
+                { value: columns.length - done, color: "rgb(255 255 255 / 0.09)" },
+              ]}
+            />
+          </div>
+          <span
+            className={`w-10 font-mono text-xs tabular-nums ${
+              isFuture ? "text-muted/40" : target === 100 ? "text-positive" : "text-foreground"
+            }`}
+          >
+            {isFuture ? "–" : `${Math.round(percent)}%`}
+          </span>
+        </div>
+      </td>
+
+      {columns.map((habit) => {
+        const checked = doneIds.includes(habit.id);
+        return (
+          <td key={habit.id} className={`${CELL} ${tone} px-1 text-center`}>
+            <HabitCell
+              checked={checked}
+              disabled={isFuture}
+              label={`${habit.name}, ${dayLabel}`}
+              onToggle={() => onToggle(habit.id, !checked)}
+            />
+          </td>
+        );
+      })}
+
+      <td className={`${CELL} ${tone} rounded-r-xl pl-2`}>
+        <NoteCell
+          value={note}
+          disabled={isFuture || !notesReady}
+          placeholder={isFuture ? "" : "Add a note"}
+          label={`Märkus, ${dayLabel}`}
+          onSave={onSaveNote}
+        />
+      </td>
+    </tr>
+  );
+}
+
+interface HabitCellProps {
+  checked: boolean;
+  disabled: boolean;
+  label: string;
+  onToggle: () => void;
+}
+
+// Nupp on 40 px, nähtav ring 24 px: tihedas ruudustikus peab pihta saama ka sõrmega.
+function HabitCell({ checked, disabled, label, onToggle }: HabitCellProps) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onToggle}
+      className="group/cell mx-auto flex h-10 w-10 cursor-pointer items-center justify-center rounded-full outline-none transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-accent-bright/70 enabled:active:scale-90 disabled:cursor-default"
+    >
+      <span
+        className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors duration-200 ${
+          checked
+            ? "border-accent bg-accent"
+            : disabled
+              ? "border-muted/20"
+              : "border-muted/60 group-hover/cell:border-accent"
+        }`}
+      >
+        {checked && (
+          <Check className="pop-in h-3.5 w-3.5 text-background" strokeWidth={3} aria-hidden />
+        )}
+      </span>
+    </button>
+  );
+}
+
+interface NoteCellProps {
+  value: string;
+  disabled: boolean;
+  placeholder: string;
+  label: string;
+  onSave: (note: string) => void;
+}
+
+// Salvestub väljalt lahkudes või Enteriga, Esc taastab salvestatud teksti.
+function NoteCell({ value, disabled, placeholder, label, onSave }: NoteCellProps) {
+  const [draft, setDraft] = useState(value);
+  const [synced, setSynced] = useState(value);
+  const cancelled = useRef(false);
+
+  // Serveri väärtus muutus (laadimine lõppes, salvestus kärpis tühikud): mustand järgib seda.
+  if (value !== synced) {
+    setSynced(value);
+    setDraft(value);
+  }
+
+  function commit() {
+    if (cancelled.current) {
+      cancelled.current = false;
+      return;
+    }
+    if (draft.trim() === value) {
+      setDraft(value);
+      return;
+    }
+    onSave(draft);
+  }
+
+  return (
+    <input
+      type="text"
+      value={draft}
+      maxLength={NOTE_MAX_LENGTH}
+      disabled={disabled}
+      placeholder={placeholder}
+      aria-label={label}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          cancelled.current = true;
+          setDraft(value);
+          e.currentTarget.blur();
+        }
+      }}
+      className="h-9 w-full min-w-[12rem] rounded-lg border border-transparent bg-transparent px-2.5 text-sm text-foreground transition-colors duration-200 placeholder:text-muted/40 focus:border-accent/60 focus:bg-white/[0.06] focus:outline-none enabled:hover:bg-white/[0.04]"
+    />
+  );
+}

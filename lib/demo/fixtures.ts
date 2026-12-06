@@ -194,6 +194,17 @@ function seedHabits(): { habits: Row[]; logs: Row[] } {
   return { habits, logs };
 }
 
+const DAY_NOTES = ["Long run in the morning, legs were done by noon", "Slept badly, skipped the gym"];
+
+/** Habits-vaate päevamärkmed nädala esimestele möödunud päevadele (esmaspäeval ainult tänasele). */
+function seedHabitDayNotes(): Row[] {
+  const today = todayDate();
+  return getCurrentWeekDates()
+    .filter(({ date }) => date <= today)
+    .slice(0, DAY_NOTES.length)
+    .map(({ date }, i) => ({ id: id(), user_id: DEMO_USER_ID, date, note: DAY_NOTES[i] }));
+}
+
 const QUICK_NOTE = `<h2>Ideas</h2>
 <ul><li><p>Weekly review template: move it here from the notes app</p></li><li><p>Try a dark-only palette for the blog</p></li><li><p>Small CLI to export finance data as CSV</p></li></ul>
 <h2>Reading list</h2>
@@ -301,6 +312,7 @@ export function seedTables(project: DemoProject): Tables {
     project_tasks: projectTasks,
     habits,
     habit_logs: logs,
+    habit_day_notes: seedHabitDayNotes(),
     quick_notes: [{ id: id(), user_id: DEMO_USER_ID, content: QUICK_NOTE, updated_at: new Date().toISOString() }],
     taskmanager_order: [],
     taskmanager_projects: ["Portfolio redesign", "Mobile app MVP", "Half marathon training"].map(

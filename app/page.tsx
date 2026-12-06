@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { FolderTree, ListChecks, LogOut, StickyNote, User } from "lucide-react";
+import { FolderTree, ListChecks, LogOut, Repeat, StickyNote, User } from "lucide-react";
 import { ClockWidget } from "@/components/widgets/ClockWidget";
 import { WeatherWidget } from "@/components/widgets/WeatherWidget";
 import { LoginForm } from "@/components/auth/LoginForm";
@@ -17,6 +17,7 @@ import profilePhoto from "@/app/images/CVpilt.jpeg";
 
 const CONTEXTS: SideMenuItem<DashboardContext>[] = [
   { id: "personal", label: "Personal", icon: User },
+  { id: "habits", label: "Habits", icon: Repeat },
   { id: "taskmanager", label: "Taskmanager", icon: ListChecks },
   { id: "notes", label: "Quick Notes", icon: StickyNote },
   { id: "files", label: "File system", icon: FolderTree },

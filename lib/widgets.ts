@@ -2,6 +2,7 @@ import { ComponentType } from "react";
 import { FinanceWidget } from "@/components/widgets/FinanceWidget";
 import { TasksWidget } from "@/components/widgets/TasksWidget";
 import { HabitsWidget } from "@/components/widgets/HabitsWidget";
+import { HabitWeekWidget } from "@/components/widgets/HabitWeekWidget";
 import { ChessWidget } from "@/components/widgets/ChessWidget";
 import { CalendarWidget } from "@/components/widgets/CalendarWidget";
 import { EstHoopWidget } from "@/components/widgets/EstHoopWidget";
@@ -11,7 +12,7 @@ import { FileSystemWidget } from "@/components/widgets/FileSystemWidget";
 import { DelfiBasketballWidget } from "@/components/widgets/DelfiBasketballWidget";
 import { EstLatWidget, EuroLeagueWidget, EuropeCupWidget, NbaWidget } from "@/components/widgets/NbaWidget";
 
-export type DashboardContext = "personal" | "taskmanager" | "notes" | "files" | "delfi" | "nba" | "euroleague" | "estlat" | "europecup";
+export type DashboardContext = "personal" | "habits" | "taskmanager" | "notes" | "files" | "delfi" | "nba" | "euroleague" | "estlat" | "europecup";
 
 export interface WidgetDefinition {
   id: string;
@@ -31,6 +32,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
   { id: "chess", Component: ChessWidget, colSpan: HALF, context: "personal" },
   { id: "finance", Component: FinanceWidget, colSpan: HALF, context: "personal" },
   { id: "esthoop", Component: EstHoopWidget, colSpan: HALF, context: "personal" },
+  { id: "habit-week", Component: HabitWeekWidget, colSpan: FULL, context: "habits" },
   { id: "taskmanager", Component: TaskManagerWidget, colSpan: FULL, context: "taskmanager" },
   { id: "quick-notes", Component: QuickNotesWidget, colSpan: FULL, context: "notes" },
   { id: "file-system", Component: FileSystemWidget, colSpan: FULL, context: "files" },
