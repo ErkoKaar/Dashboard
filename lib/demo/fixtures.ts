@@ -1,4 +1,4 @@
-import { getCurrentWeekDates, toDateString, todayDate } from "@/lib/date";
+import { getCurrentMonthDates, getCurrentWeekDates, toDateString, todayDate } from "@/lib/date";
 import type { CalendarEvent } from "@/lib/queries/useCalendarEvents";
 import type { ChessStats, ChessTrendPoint } from "@/lib/queries/useChess";
 import type { ClubScheduleGame } from "@/lib/queries/useEstHoopClub";
@@ -186,8 +186,12 @@ function seedHabits(): { habits: Row[]; logs: Row[] } {
   const today = todayDate();
   const rand = random(11);
   const logs: Row[] = [];
-  for (const { date } of getCurrentWeekDates()) {
-    if (date > today) break;
+  // Nädal enne, et selle juhuarvude jada (ja nädalavaate pilt) ei muutuks; siis kuu ülejäänud päevad.
+  const week = getCurrentWeekDates();
+  const weekDates = new Set(week.map((day) => day.date));
+  const rest = getCurrentMonthDates().filter((day) => !weekDates.has(day.date));
+  for (const { date } of [...week, ...rest]) {
+    if (date > today) continue;
     const done = date === today ? [exercise, bed, stretch] : loggable.filter(() => rand() > 0.3);
     for (const h of done) logs.push({ id: id(), habit_id: h.id, date });
   }

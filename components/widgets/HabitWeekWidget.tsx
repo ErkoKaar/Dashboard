@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Check, Repeat } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { TabButton } from "@/components/ui/TabButton";
 import { WidgetTitle } from "@/components/ui/WidgetTitle";
 import { SegmentedMeter } from "@/components/ui/SegmentedMeter";
-import { getCurrentWeekDates, todayDate, type WeekDay } from "@/lib/date";
+import { getCurrentMonthDates, getCurrentWeekDates, todayDate, type WeekDay } from "@/lib/date";
 import { useCountUp } from "@/lib/useCountUp";
 import {
   NOTE_MAX_LENGTH,
@@ -17,8 +18,12 @@ import {
   type WeekHabitColumn,
 } from "@/lib/queries/useWeekHabits";
 
-// Habits-vaade: jooksva nädala tabel. Rida = päev, veerg = habit (alamhabitid ülemise nime all),
-// lisaks päeva täituvus ja vaba märkus. Tänast ja möödunud päevi saab märkida, tulevased on lukus.
+// Habits-vaade: jooksva nädala või kuu tabel. Rida = päev, veerg = habit (alamhabitid ülemise nime
+// all), lisaks päeva täituvus ja vaba märkus. Tänast ja möödunud päevi saab märkida, tulevased on lukus.
+
+type Range = "week" | "month";
+
+const RANGE_TITLE: Record<Range, string> = { week: "This week", month: "This month" };
 
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
 const DAY_MONTH = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
@@ -47,14 +52,14 @@ const STICKY_BG_TODAY = "group-data-[scrolled=true]/scroll:bg-[rgb(20_28_33/0.97
 const TODAY_TONE = "bg-white/[0.045]";
 
 export function HabitWeekWidget() {
-  const week = getCurrentWeekDates();
+  const [range, setRange] = useState<Range>("week");
+  const days = range === "week" ? getCurrentWeekDates() : getCurrentMonthDates();
   const today = todayDate();
-  const weekStart = week[0].date;
 
-  const { data, isLoading, error } = useWeekHabits(week);
-  const notes = useWeekNotes(week);
-  const toggle = useToggleHabitLog(weekStart);
-  const saveNote = useSaveDayNote(weekStart);
+  const { data, isLoading, error } = useWeekHabits(days);
+  const notes = useWeekNotes(days);
+  const toggle = useToggleHabitLog();
+  const saveNote = useSaveDayNote();
 
   const groups = data?.groups ?? [];
   const columns = groups.flatMap((group) => group.habits);
@@ -62,27 +67,42 @@ export function HabitWeekWidget() {
   const headRows = hasParents ? 2 : 1;
   const [scrolled, setScrolled] = useState(false);
 
-  // Nädala seis arvestab ainult kätte jõudnud päevi, muidu oleks esmaspäeval lagi 14%.
-  const elapsed = week.filter((day) => day.date <= today);
+  // Seis arvestab ainult kätte jõudnud päevi, muidu oleks esmaspäeval lagi 14%.
+  const elapsed = days.filter((day) => day.date <= today);
   const checkIns = elapsed.reduce((sum, day) => sum + (data?.done[day.date]?.length ?? 0), 0);
 
   return (
     <Card>
-      <div className="mb-6 flex shrink-0 flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        <div>
+      <div className="mb-6 shrink-0">
+        {/* Lüliti on omaette real: pealkirja kõrval teeks see vasaku ploki nii laiaks, et skoor murduks
+            telefonis uuele reale. */}
+        <div className="flex items-center gap-5">
           <WidgetTitle icon={Repeat} href="https://taskzen-phi.vercel.app/tasks/habits">
             Habits
           </WidgetTitle>
-          <p className="mt-3 font-display text-3xl font-semibold leading-none tracking-[-0.03em] text-foreground [font-stretch:92%] sm:text-4xl">
-            This week
-          </p>
-          <p className="mt-2 font-mono text-xs text-muted">
-            {DAY_MONTH.format(parseDay(weekStart))} – {DAY_MONTH.format(parseDay(week[6].date))}
-          </p>
+          <div className="flex gap-1">
+            <TabButton active={range === "week"} onClick={() => setRange("week")}>
+              Week
+            </TabButton>
+            <TabButton active={range === "month"} onClick={() => setRange("month")}>
+              Month
+            </TabButton>
+          </div>
         </div>
-        {columns.length > 0 && (
-          <WeekScore done={checkIns} total={elapsed.length * columns.length} />
-        )}
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          <div>
+            <p className="font-display text-3xl font-semibold leading-none tracking-[-0.03em] text-foreground [font-stretch:92%] sm:text-4xl">
+              {RANGE_TITLE[range]}
+            </p>
+            <p className="mt-2 font-mono text-xs text-muted">
+              {DAY_MONTH.format(parseDay(days[0].date))} –{" "}
+              {DAY_MONTH.format(parseDay(days[days.length - 1].date))}
+            </p>
+          </div>
+          {columns.length > 0 && (
+            <WeekScore done={checkIns} total={elapsed.length * columns.length} />
+          )}
+        </div>
       </div>
 
       {isLoading ? (
@@ -154,21 +174,29 @@ export function HabitWeekWidget() {
               )}
             </thead>
 
-            <tbody>
-              {week.map((day, index) => (
-                <DayRow
-                  key={day.date}
-                  day={day}
-                  index={index}
-                  timing={day.date === today ? "today" : day.date < today ? "past" : "future"}
-                  columns={columns}
-                  doneIds={data?.done[day.date] ?? []}
-                  note={notes.data?.[day.date] ?? ""}
-                  // Kuni märkmed pole kohal, on väli lukus: muidu kirjutaks uus tekst olemasoleva üle.
-                  notesReady={notes.isSuccess}
-                  onToggle={(habitId, done) => toggle.mutate({ habitId, date: day.date, done })}
-                  onSaveNote={(note) => saveNote.mutate({ date: day.date, note })}
-                />
+            {/* key: vaate vahetusel mängivad read sisse uuesti, ka need päevad, mis on mõlemas vaates. */}
+            <tbody key={range}>
+              {days.map((day, index) => (
+                <Fragment key={day.date}>
+                  {/* Kuuvaates eraldab nädalaid väike vahe enne iga esmaspäeva. */}
+                  {range === "month" && index > 0 && parseDay(day.date).getDay() === 1 && (
+                    <tr aria-hidden>
+                      <td colSpan={columns.length + 3} className="h-3" />
+                    </tr>
+                  )}
+                  <DayRow
+                    day={day}
+                    index={index}
+                    timing={day.date === today ? "today" : day.date < today ? "past" : "future"}
+                    columns={columns}
+                    doneIds={data?.done[day.date] ?? []}
+                    note={notes.data?.[day.date] ?? ""}
+                    // Kuni märkmed pole kohal, on väli lukus: muidu kirjutaks uus tekst olemasoleva üle.
+                    notesReady={notes.isSuccess}
+                    onToggle={(habitId, done) => toggle.mutate({ habitId, date: day.date, done })}
+                    onSaveNote={(note) => saveNote.mutate({ date: day.date, note })}
+                  />
+                </Fragment>
               ))}
             </tbody>
 
@@ -274,7 +302,11 @@ function DayRow({
   const tone = isToday ? TODAY_TONE : "";
 
   return (
-    <tr className="animate-rise-in" style={{ animationDelay: `${80 + index * 45}ms` }}>
+    // Viivitusel on lagi, muidu ilmuks kuu viimane rida alles pooleteise sekundi pärast.
+    <tr
+      className="animate-rise-in"
+      style={{ animationDelay: `${80 + Math.min(index, 12) * 45}ms` }}
+    >
       <th
         scope="row"
         className={`${CELL} ${STICKY} ${isToday ? `${TODAY_TONE} ${STICKY_BG_TODAY}` : STICKY_BG} whitespace-nowrap rounded-l-xl pr-2 text-left font-normal sm:pr-4`}
@@ -360,6 +392,8 @@ function HabitCell({ checked, disabled, label, onToggle }: HabitCellProps) {
       role="checkbox"
       aria-checked={checked}
       aria-label={label}
+      // Pikas kuutabelis kerib veerupäis vaatest välja, nimi tuleb siis hiirega peale minnes.
+      title={label}
       disabled={disabled}
       onClick={onToggle}
       className="group/cell mx-auto flex h-10 w-10 cursor-pointer items-center justify-center rounded-full outline-none transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-accent-bright/70 enabled:active:scale-90 disabled:cursor-default"

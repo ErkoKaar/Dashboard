@@ -33,6 +33,17 @@ export function getCurrentWeekDates(): WeekDay[] {
   });
 }
 
+/** Jooksva kuu kõik päevad; label on nädalapäeva täht nagu getCurrentWeekDates'is. */
+export function getCurrentMonthDates(): WeekDay[] {
+  const now = new Date();
+  const count = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), i + 1);
+    return { date: toDateString(d), label: WEEKDAY_LABELS[(d.getDay() + 6) % 7] };
+  });
+}
+
 export function nextDate(date: string): string {
   const d = new Date(`${date}T00:00:00.000Z`);
   d.setUTCDate(d.getUTCDate() + 1);

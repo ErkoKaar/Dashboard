@@ -3,8 +3,9 @@ import { getTasksClient } from "@/lib/supabase/tasksClient";
 import type { WeekDay } from "@/lib/date";
 import { groupTodayHabits, HABIT_COLUMNS } from "@/lib/today";
 
-// Habits-vaate nädalatabel: aktiivsed habitid veergudena, jooksva nädala logid ja päevamärkmed.
-// Märkmed on eraldi päring (tabel supabase/habit_day_notes.sql), et nende viga tabelit ei peataks.
+// Habits-vaate tabel: aktiivsed habitid veergudena, päevade vahemiku (jooksev nädal või kuu) logid ja
+// päevamärkmed. Märkmed on eraldi päring (tabel supabase/habit_day_notes.sql), et nende viga tabelit
+// ei peataks. Nädal ja kuu on eraldi vahemälus, muudatused kirjutatakse mõlemasse.
 
 export const WEEK_HABITS_KEY = ["week-habits"];
 const WEEK_NOTES_KEY = ["week-habit-notes"];
@@ -32,12 +33,13 @@ export interface WeekHabits {
   done: Record<string, string[]>;
 }
 
-export function useWeekHabits(week: WeekDay[]) {
-  const start = week[0].date;
-  const end = week[week.length - 1].date;
+/** `days`: järjestikused päevad, nt getCurrentWeekDates() või getCurrentMonthDates(). */
+export function useWeekHabits(days: WeekDay[]) {
+  const start = days[0].date;
+  const end = days[days.length - 1].date;
 
   return useQuery({
-    queryKey: [...WEEK_HABITS_KEY, start],
+    queryKey: [...WEEK_HABITS_KEY, start, end],
     queryFn: async (): Promise<WeekHabits> => {
       const client = getTasksClient();
 
@@ -89,9 +91,9 @@ interface ToggleHabitLog {
   done: boolean;
 }
 
-export function useToggleHabitLog(weekStart: string) {
+export function useToggleHabitLog() {
   const queryClient = useQueryClient();
-  const key = [...WEEK_HABITS_KEY, weekStart];
+  const filter = { queryKey: WEEK_HABITS_KEY };
 
   return useMutation({
     mutationKey: TOGGLE_KEY,
@@ -110,16 +112,16 @@ export function useToggleHabitLog(weekStart: string) {
       if (error) throw error;
     },
     onMutate: async ({ habitId, date, done }) => {
-      await queryClient.cancelQueries({ queryKey: key });
-      queryClient.setQueryData<WeekHabits>(
-        key,
+      await queryClient.cancelQueries(filter);
+      queryClient.setQueriesData<WeekHabits>(
+        filter,
         (data) => data && withCell(data, habitId, date, done),
       );
     },
     // Tagasi pööratakse ainult see lahter: hetktõmmise taastamine kustutaks teised pooleli klõpsud.
     onError: (_error, { habitId, date, done }) => {
-      queryClient.setQueryData<WeekHabits>(
-        key,
+      queryClient.setQueriesData<WeekHabits>(
+        filter,
         (data) => data && withCell(data, habitId, date, !done),
       );
     },
@@ -127,19 +129,19 @@ export function useToggleHabitLog(weekStart: string) {
       // Mitu klõpsu järjest: uuesti laaditakse alles pärast viimast, muidu kirjutaks vahepealne
       // vastus veel salvestamata linnukesed korraks üle.
       if (queryClient.isMutating({ mutationKey: TOGGLE_KEY }) > 1) return;
-      queryClient.invalidateQueries({ queryKey: WEEK_HABITS_KEY });
+      queryClient.invalidateQueries(filter);
       queryClient.invalidateQueries({ queryKey: ["today-habits"] });
       queryClient.invalidateQueries({ queryKey: ["weekly-habit-stats"] });
     },
   });
 }
 
-export function useWeekNotes(week: WeekDay[]) {
-  const start = week[0].date;
-  const end = week[week.length - 1].date;
+export function useWeekNotes(days: WeekDay[]) {
+  const start = days[0].date;
+  const end = days[days.length - 1].date;
 
   return useQuery({
-    queryKey: [...WEEK_NOTES_KEY, start],
+    queryKey: [...WEEK_NOTES_KEY, start, end],
     queryFn: async (): Promise<Record<string, string>> => {
       const { data, error } = await getTasksClient()
         .from("habit_day_notes")
@@ -153,9 +155,8 @@ export function useWeekNotes(week: WeekDay[]) {
   });
 }
 
-export function useSaveDayNote(weekStart: string) {
+export function useSaveDayNote() {
   const queryClient = useQueryClient();
-  const key = [...WEEK_NOTES_KEY, weekStart];
 
   return useMutation({
     /** Tagastab salvestatud kuju (kärbitud); tühi märkus kustutab rea. */
@@ -179,10 +180,10 @@ export function useSaveDayNote(weekStart: string) {
       return trimmed;
     },
     onSuccess: (saved, { date }) => {
-      queryClient.setQueryData<Record<string, string>>(key, (notes) => ({
-        ...notes,
-        [date]: saved,
-      }));
+      queryClient.setQueriesData<Record<string, string>>(
+        { queryKey: WEEK_NOTES_KEY },
+        (notes) => notes && { ...notes, [date]: saved },
+      );
     },
   });
 }
