@@ -1,31 +1,75 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { shiftDate } from "@/lib/date";
 import { getTasksClient } from "@/lib/supabase/tasksClient";
 
 const ORDER_KEY = ["taskmanager-order"];
 
 /**
- * Piirimärk salvestatud järjekorras: kõik pärast seda on "Kaugemas tulevikus".
- * Elab taskide võtmetega samas massiivis, et tabel ei vajaks uut veergu; taski võti
- * (`today-…`, `personal-…`, `projects-…`) ei saa sellega kattuda.
+ * Piirimärgid lõikavad järjekorra kolmeks jaotiseks: enne `NEXT_WEEK_KEY`-d on "See nädal",
+ * selle ja `LATER_KEY` vahel "Järgmine nädal", pärast `LATER_KEY`-d "Kunagi tulevikus".
+ * Elavad taskide võtmetega samas massiivis, et tabel ei vajaks uut veergu; taski võti
+ * (`today-…`, `personal-…`, `projects-…`) ei saa nendega kattuda.
  */
+export const NEXT_WEEK_KEY = "--next-week--";
 export const LATER_KEY = "--later--";
 
 /**
- * Täisjärjekord, milles piirimärk on alati sees: salvestatud võtmed oma kohal,
- * salvestamata (uued) taskid piiri ees. `unsaved` peab juba olema vaikejärjekorras.
+ * Salvestatult kannab "Järgmine nädal" piir selle nädala esmaspäeva, mille kohta ta käib
+ * (`--next-week--:2026-12-14`): selle nädala saabudes on taskid ise "See nädal" all.
  */
-export function withLaterMarker(saved: string[], unsaved: string[]): string[] {
+const SAVED_NEXT_WEEK = /^--next-week--(?::(\d{4}-\d{2}-\d{2}))?$/;
+
+/**
+ * Täisjärjekord, milles mõlemad piirimärgid on alati sees ja õiges järjekorras:
+ * salvestatud võtmed oma kohal, salvestamata (uued) taskid "See nädal" lõpus.
+ * `unsaved` peab juba olema vaikejärjekorras, `weekStart` on jooksva nädala esmaspäev.
+ */
+export function withSectionMarkers(
+  saved: string[],
+  unsaved: string[],
+  weekStart: string,
+): string[] {
+  const isNextWeek = (key: string) => SAVED_NEXT_WEEK.test(key);
   const unique = [...new Set(saved)];
-  const at = unique.indexOf(LATER_KEY);
-  if (at === -1) return [...unique, ...unsaved, LATER_KEY];
-  return [...unique.slice(0, at), ...unsaved, ...unique.slice(at)];
+  const laterAt = unique.indexOf(LATER_KEY);
+  const head = laterAt === -1 ? unique : unique.slice(0, laterAt);
+  const later = laterAt === -1 ? [] : unique.slice(laterAt + 1).filter((key) => !isNextWeek(key));
+
+  const nextAt = head.findIndex(isNextWeek);
+  const stamp = nextAt === -1 ? undefined : SAVED_NEXT_WEEK.exec(head[nextAt])?.[1];
+  // Nädal, mille kohta "Järgmine nädal" käis, on käes: need taskid on nüüd selle nädala omad.
+  const arrived = stamp !== undefined && stamp <= weekStart;
+  const tasks = head.filter((key) => !isNextWeek(key));
+  const split = nextAt === -1 || arrived ? tasks.length : nextAt;
+
+  return [
+    ...tasks.slice(0, split),
+    ...unsaved,
+    NEXT_WEEK_KEY,
+    ...tasks.slice(split),
+    LATER_KEY,
+    ...later,
+  ];
+}
+
+/** Salvestuskuju: "Järgmine nädal" piir saab kaasa järgmise nädala esmaspäeva. */
+export function toSavedOrder(order: string[], weekStart: string): string[] {
+  const stamped = `${NEXT_WEEK_KEY}:${shiftDate(weekStart, 7)}`;
+  return order.map((key) => (key === NEXT_WEEK_KEY ? stamped : key));
+}
+
+/** Jaotised piirimärkideta: see nädal, järgmine nädal, kunagi tulevikus. */
+export function splitSections(order: string[]): [string[], string[], string[]] {
+  const nextAt = order.indexOf(NEXT_WEEK_KEY);
+  const laterAt = order.indexOf(LATER_KEY);
+  return [order.slice(0, nextAt), order.slice(nextAt + 1, laterAt), order.slice(laterAt + 1)];
 }
 
 /**
- * Kannab nähtavas nimekirjas (lahtised read ja piir) tehtud lohistamise täisjärjekorda.
- * Peidetud read (tehtud, kuupäevafiltri taga) hoiavad oma kohta ja oma poolt piirist
- * ka siis, kui nähtav rida liigub üle piiri. `visible` peab olema `full` alamhulk ja
- * mõlemas peab piirimärk sees olema.
+ * Kannab nähtavas nimekirjas (lahtised read ja piirid) tehtud lohistamise täisjärjekorda.
+ * Peidetud read (tehtud, kuupäevafiltri taga) hoiavad oma kohta ja oma jaotist ka siis,
+ * kui nähtav rida liigub üle piiri. `visible` peab olema `full` alamhulk ja mõlemas
+ * peavad mõlemad piirimärgid sees olema.
  */
 export function moveInOrder(full: string[], visible: string[], from: number, to: number): string[] {
   const moved = [...visible];
@@ -35,21 +79,23 @@ export function moveInOrder(full: string[], visible: string[], from: number, to:
   let next = 0;
   const placed = full.map((key) => (shown.has(key) ? moved[next++] : key));
 
-  const wasLater = new Set(full.slice(full.indexOf(LATER_KEY) + 1));
-  const at = placed.indexOf(LATER_KEY);
-  const above = placed.slice(0, at);
-  const below = placed.slice(at + 1);
-  // Peidetud read, mille nähtavate ridade nihkumine viis valele poole piiri.
-  const sunk = new Set(below.filter((key) => !shown.has(key) && !wasLater.has(key)));
-  const risen = new Set(above.filter((key) => !shown.has(key) && wasLater.has(key)));
+  // Peidetud rea jaotis enne lohistamist.
+  const home = new Map<string, number>();
+  splitSections(full).forEach((keys, section) => {
+    for (const key of keys) if (!shown.has(key)) home.set(key, section);
+  });
 
-  return [
-    ...above.filter((key) => !risen.has(key)),
-    ...sunk,
-    LATER_KEY,
-    ...risen,
-    ...below.filter((key) => !sunk.has(key)),
-  ];
+  const sections = splitSections(placed);
+  // Peidetud read, mille nähtavate ridade nihkumine viis võõrasse jaotisse.
+  const strays = (section: number, from: string[][]) =>
+    from.flat().filter((key) => home.get(key) === section);
+  const [thisWeek, nextWeek, later] = sections.map((keys, section) => [
+    ...strays(section, sections.slice(0, section)),
+    ...keys.filter((key) => shown.has(key) || home.get(key) === section),
+    ...strays(section, sections.slice(section + 1)),
+  ]);
+
+  return [...thisWeek, NEXT_WEEK_KEY, ...nextWeek, LATER_KEY, ...later];
 }
 
 export function useTaskManagerOrder() {

@@ -50,10 +50,13 @@ import {
 } from "@/lib/queries/useProjects";
 import {
   LATER_KEY,
+  NEXT_WEEK_KEY,
   moveInOrder,
+  splitSections,
+  toSavedOrder,
   useTaskManagerOrder,
   useUpdateTaskManagerOrder,
-  withLaterMarker,
+  withSectionMarkers,
 } from "@/lib/queries/useTaskManagerOrder";
 import {
   TaskManagerProject,
@@ -64,7 +67,7 @@ import {
   useTaskManagerProjects,
 } from "@/lib/queries/useTaskManagerProjects";
 import { scoreBadge } from "@/lib/dailyScoreStatus";
-import { nextDate, todayDate } from "@/lib/date";
+import { getCurrentWeekDates, nextDate, todayDate } from "@/lib/date";
 
 type TaskSource = "today" | "personal" | "projects";
 
@@ -245,7 +248,7 @@ function DragHandle(props: ButtonHTMLAttributes<HTMLButtonElement>) {
 
 interface SortableTaskRowProps {
   item: TaskItem;
-  /** Rida on "Kaugemas tulevikus" all: tuhmim, kuni sellega tegeletakse. */
+  /** Rida on "Kunagi tulevikus" all: tuhmim, kuni sellega tegeletakse. */
   later: boolean;
 }
 
@@ -350,12 +353,24 @@ function DoneTaskRow({ item }: { item: TaskItem }) {
 }
 
 /**
- * Pealkirjarida taskide nimekirja sees: read selle all on "Kaugemas tulevikus".
+ * Pealkirjarida taskide nimekirja sees: read selle all kuuluvad sellesse jaotisse.
  * Ise ei lohistu, aga on lohistamise sihtkoht, nii et taski saab üle piiri tõsta.
  */
-function LaterDivider({ count }: { count: number }) {
+function SectionDivider({
+  id,
+  title,
+  count,
+  hint,
+}: {
+  /** Piirimärk järjekorras, vt useTaskManagerOrder. */
+  id: string;
+  title: string;
+  count: number;
+  /** Näha tühja jaotise all. */
+  hint: string;
+}) {
   const { setNodeRef, transform, transition } = useSortable({
-    id: LATER_KEY,
+    id,
     disabled: { draggable: true },
   });
 
@@ -366,12 +381,10 @@ function LaterDivider({ count }: { count: number }) {
       className="pb-3 pt-9"
     >
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-medium text-foreground">Kaugemas tulevikus</h3>
+        <h3 className="text-sm font-medium text-foreground">{title}</h3>
         {count > 0 && <span className="font-mono text-xs text-muted">{count}</span>}
       </div>
-      {count === 0 && (
-        <p className="pt-1 text-sm text-muted">Lohista siia taskid, millega praegu ei tegele.</p>
-      )}
+      {count === 0 && <p className="pt-1 text-sm text-muted">{hint}</p>}
     </li>
   );
 }
@@ -567,8 +580,10 @@ function ActiveProjects() {
 }
 
 /**
- * Vasakul kõik lahtised taskid ühes nimekirjas; pealkirjarea "Kaugemas tulevikus" alla
- * lohistatud taskid on edasi lükatud. Paremal käimasolevad projektid ja tehtud taskid.
+ * Vasakul kõik lahtised taskid ühes nimekirjas kolme pealkirja all: "See nädal",
+ * "Järgmine nädal" ja "Kunagi tulevikus". Jaotise määrab lohistamine, mitte kuupäev;
+ * esmaspäeval lähevad järgmise nädala taskid ise selle nädala alla.
+ * Paremal käimasolevad projektid ja tehtud taskid.
  * Kategooriaid siin ei valita: uus task läheb alati Business-projekti.
  */
 export function TaskManagerWidget() {
@@ -700,20 +715,26 @@ export function TaskManagerWidget() {
   }
 
   // Lohistatud read hoiavad oma kohta; lohistamata (uued) langevad vaikejärjekorras
-  // "Kaugemas tulevikus" piiri ette.
+  // "See nädal" lõppu.
+  const weekStart = getCurrentWeekDates()[0].date;
   const savedOrder = orderQuery.data ?? [];
   const savedKeys = new Set(savedOrder);
-  const fullOrder = withLaterMarker(
+  const fullOrder = withSectionMarkers(
     savedOrder,
     allItems
       .filter((item) => !savedKeys.has(item.key))
       .sort(defaultCompare)
       .map((item) => item.key),
+    weekStart,
   );
   const position = new Map(fullOrder.map((key, i) => [key, i]));
+  const nextWeekAt = position.get(NEXT_WEEK_KEY) ?? fullOrder.length;
   const laterAt = position.get(LATER_KEY) ?? fullOrder.length;
   allItems.sort((a, b) => (position.get(a.key) ?? 0) - (position.get(b.key) ?? 0));
-  const isLater = (item: TaskItem) => (position.get(item.key) ?? 0) > laterAt;
+  const sectionOf = (item: TaskItem) => {
+    const at = position.get(item.key) ?? 0;
+    return at > laterAt ? "later" : at > nextWeekAt ? "nextWeek" : "thisWeek";
+  };
 
   // Päevataskid on juba selle kuupäeva kohta päritud; projekti-taskid filtreerime siin.
   const visibleItems = allItems.filter(
@@ -721,23 +742,32 @@ export function TaskManagerWidget() {
   );
   const openItems = visibleItems.filter((i) => !i.done);
   const doneItems = visibleItems.filter((i) => i.done);
-  const activeItems = openItems.filter((i) => !isLater(i));
-  const laterItems = openItems.filter(isLater);
-  const listKeys = [...activeItems.map((i) => i.key), LATER_KEY, ...laterItems.map((i) => i.key)];
-  // Edasi lükatud taskid skoori ei lähe: nendega praegu ei tegeleta.
-  const scoreTotal = doneItems.length + activeItems.length;
+  const weekItems = openItems.filter((i) => sectionOf(i) === "thisWeek");
+  const nextWeekItems = openItems.filter((i) => sectionOf(i) === "nextWeek");
+  const laterItems = openItems.filter((i) => sectionOf(i) === "later");
+  const parkedCount = nextWeekItems.length + laterItems.length;
+  const listKeys = [
+    ...weekItems.map((i) => i.key),
+    NEXT_WEEK_KEY,
+    ...nextWeekItems.map((i) => i.key),
+    LATER_KEY,
+    ...laterItems.map((i) => i.key),
+  ];
+  // Skoori lähevad ainult selle nädala taskid: teistega praegu ei tegeleta.
+  const scoreTotal = doneItems.length + weekItems.length;
 
   // Filtrita on kõik näidatavad taskid laaditud, nii et tundmatu võti on kustutatud task
   // ja langeb salvestamisel välja. Kuupäevafiltriga on teiste päevade päevataskid
-  // laadimata; nende koht ja pool piirist peavad alles jääma.
+  // laadimata; nende koht ja jaotis peavad alles jääma.
   const knownKeys = new Set(allItems.map((i) => i.key));
   const keptOrder = filterDate
     ? fullOrder
-    : fullOrder.filter((key) => key === LATER_KEY || knownKeys.has(key));
+    : fullOrder.filter((key) => key === NEXT_WEEK_KEY || key === LATER_KEY || knownKeys.has(key));
 
-  // Lähtestada on midagi ainult siis, kui piiri ees on lohistatud ridu.
-  const savedLaterAt = savedOrder.indexOf(LATER_KEY);
-  const hasCustomOrder = savedLaterAt === -1 ? savedOrder.length > 0 : savedLaterAt > 0;
+  // Lähtestada on midagi ainult siis, kui "See nädal" all on lohistatud ridu.
+  const hasCustomOrder = fullOrder.slice(0, nextWeekAt).some((key) => savedKeys.has(key));
+
+  const saveOrder = (order: string[]) => updateOrder.mutate(toSavedOrder(order, weekStart));
 
   function handleDragEnd(event: DragEndEvent) {
     const { active: dragged, over } = event;
@@ -746,19 +776,24 @@ export function TaskManagerWidget() {
     const from = listKeys.indexOf(String(dragged.id));
     const to = listKeys.indexOf(String(over.id));
     if (from === -1 || to === -1) return;
-    updateOrder.mutate(moveInOrder(keptOrder, listKeys, from, to));
+    saveOrder(moveInOrder(keptOrder, listKeys, from, to));
   }
 
-  /** Vaikejärjekord tagasi; edasi lükatud taskid jäävad "Kaugemas tulevikus" alla. */
+  /** Vaikejärjekord tagasi; edasi lükatud taskid jäävad oma pealkirja alla. */
   function resetOrder() {
-    const later = [
-      ...allItems
-        .filter(isLater)
-        .sort(defaultCompare)
-        .map((i) => i.key),
-      ...keptOrder.slice(keptOrder.indexOf(LATER_KEY) + 1).filter((key) => !knownKeys.has(key)),
-    ];
-    updateOrder.mutate(later.length > 0 ? [LATER_KEY, ...later] : []);
+    const [, nextWeek, later] = splitSections(keptOrder).map((section) => {
+      const keys = new Set(section);
+      return [
+        ...allItems
+          .filter((i) => keys.has(i.key))
+          .sort(defaultCompare)
+          .map((i) => i.key),
+        ...section.filter((key) => !knownKeys.has(key)),
+      ];
+    });
+    saveOrder(
+      nextWeek.length + later.length > 0 ? [NEXT_WEEK_KEY, ...nextWeek, LATER_KEY, ...later] : [],
+    );
   }
 
   return (
@@ -843,17 +878,23 @@ export function TaskManagerWidget() {
             </p>
           ) : (
             <>
-              {activeItems.length === 0 && (
+              <div className="flex items-baseline justify-between gap-3 border-b border-border/40 pb-3 pt-6">
+                <h3 className="text-sm font-medium text-foreground">See nädal</h3>
+                {weekItems.length > 0 && (
+                  <span className="font-mono text-xs text-muted">{weekItems.length}</span>
+                )}
+              </div>
+              {weekItems.length === 0 && (
                 <p className="py-5 text-sm text-muted">
                   {filterDate
                     ? doneItems.length > 0
                       ? "Selle päeva taskid on tehtud."
-                      : laterItems.length > 0
+                      : parkedCount > 0
                         ? "Sellel päeval pole töös ühtegi taski."
                         : "Sellel päeval taske pole."
                     : doneItems.length > 0
                       ? "Kõik on tehtud."
-                      : laterItems.length > 0
+                      : parkedCount > 0
                         ? "Töös pole ühtegi taski."
                         : "Nimekiri on tühi. Kirjuta esimene task ülal olevale reale."}
                   {filterDate && (
@@ -867,7 +908,7 @@ export function TaskManagerWidget() {
                   )}
                 </p>
               )}
-              {/* Piir on näha alati, kui on midagi lohistada: see on ka tühjana sihtkoht. */}
+              {/* Piirid on näha alati, kui on midagi lohistada: need on ka tühjana sihtkohad. */}
               {openItems.length > 0 && (
                 <DndContext
                   sensors={sensors}
@@ -876,10 +917,24 @@ export function TaskManagerWidget() {
                 >
                   <SortableContext items={listKeys} strategy={verticalListSortingStrategy}>
                     <ul className="divide-y divide-border/40">
-                      {activeItems.map((item) => (
+                      {weekItems.map((item) => (
                         <SortableTaskRow key={item.key} item={item} later={false} />
                       ))}
-                      <LaterDivider count={laterItems.length} />
+                      <SectionDivider
+                        id={NEXT_WEEK_KEY}
+                        title="Järgmine nädal"
+                        count={nextWeekItems.length}
+                        hint="Lohista siia taskid, mis ootavad järgmist nädalat."
+                      />
+                      {nextWeekItems.map((item) => (
+                        <SortableTaskRow key={item.key} item={item} later={false} />
+                      ))}
+                      <SectionDivider
+                        id={LATER_KEY}
+                        title="Kunagi tulevikus"
+                        count={laterItems.length}
+                        hint="Lohista siia taskid, millega praegu ei tegele."
+                      />
                       {laterItems.map((item) => (
                         <SortableTaskRow key={item.key} item={item} later />
                       ))}
