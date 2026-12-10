@@ -7,8 +7,13 @@ create table public.taskmanager_projects (
   title text not null check (char_length(trim(title)) between 1 and 200),
   -- Lohistamise järjekord, väiksem ees.
   position integer not null default 0,
+  -- Jaotises "Tuleviku projektid"; false tähendab käimasolevat.
+  future boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+-- Varem loodud tabelile lisa veerg nii:
+-- alter table public.taskmanager_projects add column future boolean not null default false;
 
 create index taskmanager_projects_user_id_idx on public.taskmanager_projects (user_id);
 

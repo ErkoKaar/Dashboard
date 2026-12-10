@@ -82,14 +82,14 @@ The header has a clock, the weather in Tallinn and an animated WebGL sky that ch
 ### Other views
 
 - **Habits**: the current week or month as a table (switch in the card header), one row per day and one column per habit, with sub-habits grouped under their parent. Each day shows its completion, the score counts the days so far, and every day has a free-form note. Past days of the shown range can be ticked afterwards.
-- **Taskmanager**: every open task in one list, from today's tasks and all projects. The list has three headings: "See nädal" (this week), "Järgmine nädal" (next week) and "Kunagi tulevikus" (someday). Drag a task under a heading to move it there; on Monday next week's tasks move to this week, and only this week counts in the score. A column beside the list holds a free-form list of ongoing projects and the finished tasks. New tasks go to the Business project. Filter by date, drag to reorder, set due dates and criticality.
+- **Taskmanager**: every open task in one list, from today's tasks and all projects. The list has three headings: "See nädal" (this week), "Järgmine nädal" (next week) and "Kunagi tulevikus" (someday). Drag a task under a heading to move it there; on Monday next week's tasks move to this week, and only this week counts in the score. A column beside the list holds a free-form list of ongoing projects, with a "Tuleviku projektid" (future projects) heading for the ones that wait, and the finished tasks. New tasks go to the Business project. Filter by date, drag to reorder, set due dates and criticality.
 - **Quick Notes**: a single rich-text scratchpad (Tiptap) with headings and bullet or numbered lists that saves as you type.
 - **File system**: folders and rich-text files in a tree. Drag to move and reorder. **Open document** shows a file as a page at its own address (`/doc/<id>`), like a word processor; edits in either window reach the other.
 - **Delfi korvpall**: the latest basketball news from [sport.delfi.ee](https://sport.delfi.ee).
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/taskmanager.png" alt="Taskmanager: open tasks under this week, next week and someday headings, ongoing projects and finished tasks in a column beside them"></td>
+    <td width="50%"><img src="docs/screenshots/taskmanager.png" alt="Taskmanager: open tasks under this week, next week and someday headings, ongoing and future projects and finished tasks in a column beside them"></td>
     <td width="50%"><img src="docs/screenshots/files.png" alt="File system: folder tree with a note open in the editor"></td>
   </tr>
 </table>

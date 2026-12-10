@@ -4,6 +4,7 @@ import {
   ButtonHTMLAttributes,
   ComponentType,
   MouseEvent,
+  ReactNode,
   SVGProps,
   useRef,
   useState,
@@ -419,8 +420,12 @@ function SortableProjectRow({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`group/row flex min-h-11 items-center gap-2 py-2 ${
-        isDragging ? "relative z-10 bg-surface opacity-90" : ""
+      className={`group/row flex min-h-11 items-center gap-2 py-2 transition-opacity duration-200 ${
+        isDragging
+          ? "relative z-10 bg-surface opacity-90"
+          : project.future
+            ? "opacity-55 focus-within:opacity-100 hover:opacity-100"
+            : ""
       }`}
     >
       <DragHandle {...attributes} {...listeners} />
@@ -453,7 +458,40 @@ function SortableProjectRow({
   );
 }
 
-/** Vaba nimekiri projektidest, millega praegu tegeletakse; TaskZeni projektidest sõltumatu. */
+/** Piir käimasolevate ja tuleviku projektide vahel lohistatavas nimekirjas. */
+const FUTURE_PROJECTS_KEY = "--future-projects--";
+
+/**
+ * Projektide nimekirja piiririda: lisamisväli (`children`) ja selle all pealkiri
+ * "Tuleviku projektid". Ise ei lohistu, aga on lohistamise sihtkoht, nii et projekti
+ * saab üle piiri tõsta ka siis, kui teine jaotis on tühi.
+ */
+function FutureProjectsDivider({ count, children }: { count: number; children: ReactNode }) {
+  const { setNodeRef, transform, transition } = useSortable({
+    id: FUTURE_PROJECTS_KEY,
+    disabled: { draggable: true },
+  });
+
+  return (
+    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}>
+      {children}
+      <div className="pb-3 pt-9">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="text-sm font-medium text-foreground">Tuleviku projektid</h3>
+          {count > 0 && <span className="font-mono text-xs text-muted">{count}</span>}
+        </div>
+        {count === 0 && (
+          <p className="pt-1 text-sm text-muted">Lohista siia projektid, mis ootavad oma aega.</p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * Vaba nimekiri projektidest, TaskZeni projektidest sõltumatu: üleval need, millega
+ * praegu tegeletakse, pealkirja "Tuleviku projektid" all need, mis ootavad.
+ */
 function ActiveProjects() {
   const projectsQuery = useTaskManagerProjects();
   const addProject = useAddTaskManagerProject();
@@ -467,6 +505,9 @@ function ActiveProjects() {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   const projects = projectsQuery.data ?? [];
+  const current = projects.filter((p) => !p.future);
+  const future = projects.filter((p) => p.future);
+  const listIds = [...current.map((p) => p.id), FUTURE_PROJECTS_KEY, ...future.map((p) => p.id)];
 
   function submitProject() {
     const name = title.trim();
@@ -477,7 +518,7 @@ function ActiveProjects() {
     if (addProject.isPending) return;
 
     addProject.mutate(
-      // Uus projekt läheb nimekirja lõppu.
+      // Uus projekt läheb käimasolevate lõppu: suurim positsioon, tuleviku märget pole.
       { title: name, position: Math.max(-1, ...projects.map((p) => p.position)) + 1 },
       {
         onSuccess: () => setAddFailed(false),
@@ -495,18 +536,37 @@ function ActiveProjects() {
     const { active: dragged, over } = event;
     if (!over || dragged.id === over.id) return;
 
-    const from = projects.findIndex((p) => p.id === dragged.id);
-    const to = projects.findIndex((p) => p.id === over.id);
+    const from = listIds.findIndex((id) => id === dragged.id);
+    const to = listIds.findIndex((id) => id === over.id);
     if (from === -1 || to === -1) return;
-    reorderProjects.mutate(arrayMove(projects, from, to));
+
+    // Jaotise määrab see, kummale poole piiri projekt pärast lohistamist jääb.
+    const moved = arrayMove(listIds, from, to);
+    const boundary = moved.indexOf(FUTURE_PROJECTS_KEY);
+    const byId = new Map(projects.map((p) => [p.id, p]));
+    reorderProjects.mutate(
+      moved.flatMap((id, index) => {
+        const project = byId.get(id);
+        return project ? [{ ...project, future: index > boundary }] : [];
+      }),
+    );
   }
 
+  const renderRow = (project: TaskManagerProject) => (
+    <SortableProjectRow
+      key={project.id}
+      project={project}
+      onRename={(title) => renameProject.mutate({ id: project.id, title })}
+      onDelete={() => deleteProject.mutate(project.id)}
+    />
+  );
+
   return (
-    <section aria-label="Käimasolevad projektid">
+    <section aria-label="Projektid">
       <div className="flex h-10 items-center justify-between gap-3 border-b border-border/40 lg:h-14">
         <h3 className="text-sm font-medium text-foreground">Käimasolevad projektid</h3>
-        {projects.length > 0 && (
-          <span className="font-mono text-xs text-muted">{projects.length}</span>
+        {current.length > 0 && (
+          <span className="font-mono text-xs text-muted">{current.length}</span>
         )}
       </div>
 
@@ -517,63 +577,50 @@ function ActiveProjects() {
           Projekte ei saanud laadida. Laadi leht uuesti.
         </p>
       ) : (
-        <>
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleDragEnd}
-          >
-            <SortableContext
-              items={projects.map((p) => p.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              <ul className="divide-y divide-border/40">
-                {projects.map((project) => (
-                  <SortableProjectRow
-                    key={project.id}
-                    project={project}
-                    onRename={(title) => renameProject.mutate({ id: project.id, title })}
-                    onDelete={() => deleteProject.mutate(project.id)}
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={listIds} strategy={verticalListSortingStrategy}>
+            {/* Ridade vahejooned tulevad divide-y-st, ka lisamisvälja kohale. */}
+            <ul className="divide-y divide-border/40">
+              {current.map(renderRow)}
+
+              <FutureProjectsDivider count={future.length}>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submitProject();
+                  }}
+                  className="group/add flex h-11 items-center gap-2 border-b border-b-transparent transition-colors duration-200 focus-within:border-b-accent"
+                >
+                  <button
+                    type="submit"
+                    className="-ml-1 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center text-muted transition-colors duration-200 hover:text-accent-bright group-focus-within/add:text-accent-bright"
+                    aria-label="Lisa projekt"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden />
+                  </button>
+                  <input
+                    ref={titleRef}
+                    className="min-w-0 flex-1 bg-transparent text-base leading-6 text-foreground outline-none placeholder:text-muted/60"
+                    placeholder="Lisa projekt"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    maxLength={200}
+                    enterKeyHint="done"
+                    aria-label="Uue projekti nimi"
                   />
-                ))}
-              </ul>
-            </SortableContext>
-          </DndContext>
+                </form>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitProject();
-            }}
-            className={`group/add flex h-11 items-center gap-2 border-b border-b-transparent transition-colors duration-200 focus-within:border-b-accent ${
-              projects.length > 0 ? "border-t border-t-border/40" : ""
-            }`}
-          >
-            <button
-              type="submit"
-              className="-ml-1 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center text-muted transition-colors duration-200 hover:text-accent-bright group-focus-within/add:text-accent-bright"
-              aria-label="Lisa projekt"
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-            </button>
-            <input
-              ref={titleRef}
-              className="min-w-0 flex-1 bg-transparent text-base leading-6 text-foreground outline-none placeholder:text-muted/60"
-              placeholder="Lisa projekt"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              maxLength={200}
-              enterKeyHint="done"
-              aria-label="Uue projekti nimi"
-            />
-          </form>
+                {addFailed && (
+                  <p className="pt-2 text-sm text-destructive" role="alert">
+                    Projekti ei saanud lisada. Proovi uuesti.
+                  </p>
+                )}
+              </FutureProjectsDivider>
 
-          {addFailed && (
-            <p className="pt-2 text-sm text-destructive" role="alert">
-              Projekti ei saanud lisada. Proovi uuesti.
-            </p>
-          )}
-        </>
+              {future.map(renderRow)}
+            </ul>
+          </SortableContext>
+        </DndContext>
       )}
     </section>
   );

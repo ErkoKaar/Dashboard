@@ -3,11 +3,13 @@ import { getTasksClient } from "@/lib/supabase/tasksClient";
 
 const PROJECTS_KEY = ["taskmanager-projects"];
 
-/** Taskmanageri "Käimasolevad projektid": vaba nimekiri, TaskZeni projektidest sõltumatu. */
+/** Taskmanageri projektide nimekiri: vaba, TaskZeni projektidest sõltumatu. */
 export interface TaskManagerProject {
   id: string;
   title: string;
   position: number;
+  /** Jaotises "Tuleviku projektid"; muidu käimasolev. */
+  future: boolean;
 }
 
 async function requireUserId(): Promise<string> {
@@ -23,7 +25,7 @@ export function useTaskManagerProjects() {
     queryFn: async (): Promise<TaskManagerProject[]> => {
       const { data, error } = await getTasksClient()
         .from("taskmanager_projects")
-        .select("id, title, position")
+        .select("id, title, position, future")
         .order("position", { ascending: true })
         .order("created_at", { ascending: true });
 
@@ -99,7 +101,10 @@ export function useRenameTaskManagerProject() {
   });
 }
 
-/** Salvestab kogu nimekirja uue järjekorra ühe päringuga; `ordered` on soovitud järjestuses. */
+/**
+ * Salvestab kogu nimekirja uue järjekorra ja jaotised ühe päringuga;
+ * `ordered` on soovitud järjestuses ja iga projekti `future` juba paigas.
+ */
 export function useReorderTaskManagerProjects() {
   const queryClient = useQueryClient();
 
@@ -114,6 +119,7 @@ export function useReorderTaskManagerProjects() {
             user_id: userId,
             title: project.title,
             position,
+            future: project.future,
           })),
           { onConflict: "id" },
         );
