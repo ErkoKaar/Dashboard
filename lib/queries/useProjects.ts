@@ -193,10 +193,14 @@ export function useAddProjectTask() {
       const userId = sessionData.session?.user.id;
       if (!userId) throw new Error("Pole sisse logitud");
 
-      const { error } = await client
+      const { data, error } = await client
         .from("project_tasks")
-        .insert({ project_id: projectId, title, due_date: dueDate, user_id: userId });
+        .insert({ project_id: projectId, title, due_date: dueDate, user_id: userId })
+        .select("id")
+        .single();
       if (error) throw error;
+      // Taskmanager paneb uue taski id järgi kohe valitud jaotisse.
+      return data.id as string;
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["project-tasks", variables.projectId] });
@@ -245,7 +249,16 @@ export function useUpdateProjectTaskDueDate() {
         .eq("id", id);
       if (error) throw error;
     },
-    onSuccess: (_data, variables) => {
+    // Optimistlik uuendus: Taskmanager tõstab taski kuupäeva järgi kohe õige pealkirja alla,
+    // vana kuupäev ei tohi teda serveri vastuseni tagasi tõmmata.
+    onMutate: async ({ id, dueDate }) => {
+      await queryClient.cancelQueries({ queryKey: ALL_PROJECT_TASKS_KEY });
+      queryClient.setQueriesData<KeyTask[]>({ queryKey: ALL_PROJECT_TASKS_KEY }, (tasks) =>
+        tasks?.map((task) => (task.id === id ? { ...task, due_date: dueDate } : task)),
+      );
+    },
+    // Ka vea korral, et optimistlik kuupäev asenduks serveri omaga.
+    onSettled: (_data, _error, variables) => {
       queryClient.invalidateQueries({ queryKey: ["project-tasks", variables.projectId] });
       queryClient.invalidateQueries({ queryKey: KEY_TASKS_KEY });
       queryClient.invalidateQueries({ queryKey: ALL_PROJECT_TASKS_KEY });

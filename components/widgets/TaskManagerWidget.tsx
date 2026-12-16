@@ -6,12 +6,14 @@ import {
   MouseEvent,
   ReactNode,
   SVGProps,
+  useEffect,
   useRef,
   useState,
 } from "react";
 import {
   CalendarDays,
   CalendarSearch,
+  ChevronDown,
   GripVertical,
   ListChecks,
   Plus,
@@ -50,9 +52,19 @@ import {
   useUpdateProjectTaskTitle,
 } from "@/lib/queries/useProjects";
 import {
+  LATER,
   LATER_KEY,
+  NEXT_WEEK,
   NEXT_WEEK_KEY,
+  THIS_WEEK,
+  THIS_WEEK_KEY,
+  TODAY,
+  isMarker,
+  joinSections,
   moveInOrder,
+  moveToSection,
+  placeByDate,
+  sectionForDate,
   splitSections,
   toSavedOrder,
   useTaskManagerOrder,
@@ -216,6 +228,50 @@ function DateField({
           <X className="h-3.5 w-3.5" aria-hidden />
         </button>
       )}
+    </span>
+  );
+}
+
+/** Pealkirjad ülalt alla; indeks on jaotis, vt useTaskManagerOrder. */
+const SECTION_TITLES = ["Täna", "See nädal", "Järgmine nädal", "Kunagi tulevikus"];
+
+/**
+ * Uue taski pealkirja valik vaikse tekstina; päris `<select>` on nähtamatult peal nagu
+ * DateField'i kuupäevaväli. Lukus näitab, kuhu kuupäev taski viib.
+ */
+function SectionPicker({
+  value,
+  onChange,
+  locked,
+  lockedLabel,
+}: {
+  value: number;
+  onChange: (section: number) => void;
+  locked: boolean;
+  lockedLabel: string;
+}) {
+  return (
+    <span
+      className={`relative flex h-7 shrink-0 items-center gap-0.5 whitespace-nowrap rounded-lg px-1.5 text-sm transition-colors duration-200 focus-within:ring-1 focus-within:ring-accent/70 ${
+        locked ? "text-muted/60" : "text-muted hover:bg-surface-hover/60 hover:text-foreground"
+      }`}
+    >
+      {SECTION_TITLES[value]}
+      {!locked && <ChevronDown className="h-3.5 w-3.5" aria-hidden />}
+      <select
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        disabled={locked}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [color-scheme:dark] disabled:cursor-default"
+        aria-label="Uue taski pealkiri nimekirjas"
+        title={locked ? lockedLabel : "Pealkiri, mille alla uus task läheb"}
+      >
+        {SECTION_TITLES.map((title, section) => (
+          <option key={title} value={section}>
+            {title}
+          </option>
+        ))}
+      </select>
     </span>
   );
 }
@@ -627,9 +683,10 @@ function ActiveProjects() {
 }
 
 /**
- * Vasakul kõik lahtised taskid ühes nimekirjas kolme pealkirja all: "See nädal",
- * "Järgmine nädal" ja "Kunagi tulevikus". Jaotise määrab lohistamine, mitte kuupäev;
- * esmaspäeval lähevad järgmise nädala taskid ise selle nädala alla.
+ * Vasakul kõik lahtised taskid ühes nimekirjas nelja pealkirja all: "Täna", "See nädal",
+ * "Järgmine nädal" ja "Kunagi tulevikus". Kuupäevaga task on oma kuupäeva pealkirja all
+ * või kõrgemal, kuupäevata taski jaotise määrab lohistamine; esmaspäeval lähevad
+ * järgmise nädala taskid ise selle nädala alla.
  * Paremal käimasolevad projektid ja tehtud taskid.
  * Kategooriaid siin ei valita: uus task läheb alati Business-projekti.
  */
@@ -656,15 +713,25 @@ export function TaskManagerWidget() {
   const [newTitle, setNewTitle] = useState("");
   // Tühi = Businessi task jääb kuupäevata; Today varuvariandis läheb task tänasesse.
   const [newDate, setNewDate] = useState("");
+  // Kuupäevata uue taski pealkiri; jääb pärast lisamist alles nagu kuupäevgi.
+  const [newSection, setNewSection] = useState(THIS_WEEK);
   const [addFailed, setAddFailed] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
 
+  const today = todayDate();
+  const weekStart = getCurrentWeekDates()[0].date;
+
   // Kui Business-projekti pole (ümber nimetatud, kustutatud), läheb task Today alla,
   // et lisamine vaikselt ei ebaõnnestuks.
-  const businessId = projectsQuery.data?.find(
-    (p) => p.title.trim().toLowerCase() === "business",
-  )?.id;
+  const business = projectsQuery.data?.find((p) => p.title.trim().toLowerCase() === "business");
   const addPending = addTodayTask.isPending || addProjectTask.isPending;
+  // Kuupäev määrab pealkirja ise; Business-projektita läheb päevatask alati tänasesse.
+  const sectionLocked = newDate !== "" || (!business && !projectsQuery.isLoading);
+  const addSection = newDate
+    ? sectionForDate(newDate, today, weekStart)
+    : sectionLocked
+      ? TODAY
+      : newSection;
 
   function submitNewTask() {
     const title = newTitle.trim();
@@ -683,8 +750,21 @@ export function TaskManagerWidget() {
         setNewTitle((current) => current || title);
       },
     };
-    if (businessId) {
-      addProjectTask.mutate({ projectId: businessId, title, dueDate: newDate || null }, callbacks);
+    if (business) {
+      addProjectTask.mutate(
+        { projectId: business.id, title, dueDate: newDate || null },
+        {
+          ...callbacks,
+          onSuccess: (id) => {
+            setAddFailed(false);
+            // Kuupäevaga task leiab pealkirja ise, kuupäevata langeks "See nädal" alla.
+            if (!newDate && addSection !== THIS_WEEK) {
+              const key = `${business.section}-${id}`;
+              saveOrder(moveToSection(keptOrderRef.current, key, addSection));
+            }
+          },
+        },
+      );
     } else {
       addTodayTask.mutate({ title, date: newDate || undefined }, callbacks);
     }
@@ -732,8 +812,9 @@ export function TaskManagerWidget() {
   ] as const) {
     for (const task of query.data ?? []) {
       const taskDone = task.completed_at !== null;
+      const key = `${source}-${task.id}`;
       allItems.push({
-        key: `${source}-${task.id}`,
+        key,
         source,
         title: task.title,
         done: taskDone,
@@ -755,33 +836,44 @@ export function TaskManagerWidget() {
             projectId: task.project_id,
             criticality: nextCriticality(task.criticality),
           }),
-        onSetDueDate: (dueDate) =>
-          updateProjectTaskDueDate.mutate({ id: task.id, projectId: task.project_id, dueDate }),
+        onSetDueDate: (dueDate) => setDueDate(key, task.id, task.project_id, dueDate),
       });
     }
   }
 
   // Lohistatud read hoiavad oma kohta; lohistamata (uued) langevad vaikejärjekorras
-  // "See nädal" lõppu.
-  const weekStart = getCurrentWeekDates()[0].date;
+  // "See nädal" lõppu. Kuupäev viib lohistamata taski täpselt oma pealkirja alla,
+  // lohistatud taski ainult ülespoole: kuupäeva lähenedes tõuseb task ise.
   const savedOrder = orderQuery.data ?? [];
   const savedKeys = new Set(savedOrder);
-  const fullOrder = withSectionMarkers(
-    savedOrder,
-    allItems
-      .filter((item) => !savedKeys.has(item.key))
-      .sort(defaultCompare)
-      .map((item) => item.key),
+  // "Täna" pealkirjata salvestuses pole ükski task veel kuupäeva järgi paigas.
+  const legacyOrder = !savedKeys.has(THIS_WEEK_KEY);
+  const dates = new Map<string, string>();
+  for (const item of allItems) {
+    // Päevatask kuulub päeva alla, mille kohta ta päriti.
+    const date = item.source === "today" ? filterDate || today : item.dueDate;
+    if (date) dates.set(item.key, date);
+  }
+  const fullOrder = placeByDate(
+    withSectionMarkers(
+      savedOrder,
+      allItems
+        .filter((item) => !savedKeys.has(item.key))
+        .sort(defaultCompare)
+        .map((item) => item.key),
+      weekStart,
+    ),
+    dates,
+    new Set(allItems.filter((i) => legacyOrder || !savedKeys.has(i.key)).map((i) => i.key)),
+    today,
     weekStart,
   );
+  const sections = splitSections(fullOrder);
+  const sectionByKey = new Map(
+    sections.flatMap((keys, section) => keys.map((key) => [key, section] as const)),
+  );
   const position = new Map(fullOrder.map((key, i) => [key, i]));
-  const nextWeekAt = position.get(NEXT_WEEK_KEY) ?? fullOrder.length;
-  const laterAt = position.get(LATER_KEY) ?? fullOrder.length;
   allItems.sort((a, b) => (position.get(a.key) ?? 0) - (position.get(b.key) ?? 0));
-  const sectionOf = (item: TaskItem) => {
-    const at = position.get(item.key) ?? 0;
-    return at > laterAt ? "later" : at > nextWeekAt ? "nextWeek" : "thisWeek";
-  };
 
   // Päevataskid on juba selle kuupäeva kohta päritud; projekti-taskid filtreerime siin.
   const visibleItems = allItems.filter(
@@ -789,19 +881,16 @@ export function TaskManagerWidget() {
   );
   const openItems = visibleItems.filter((i) => !i.done);
   const doneItems = visibleItems.filter((i) => i.done);
-  const weekItems = openItems.filter((i) => sectionOf(i) === "thisWeek");
-  const nextWeekItems = openItems.filter((i) => sectionOf(i) === "nextWeek");
-  const laterItems = openItems.filter((i) => sectionOf(i) === "later");
+  const [todayItems, weekItems, nextWeekItems, laterItems] = sections.map((_, section) =>
+    openItems.filter((i) => sectionByKey.get(i.key) === section),
+  );
+  const activeCount = todayItems.length + weekItems.length;
   const parkedCount = nextWeekItems.length + laterItems.length;
-  const listKeys = [
-    ...weekItems.map((i) => i.key),
-    NEXT_WEEK_KEY,
-    ...nextWeekItems.map((i) => i.key),
-    LATER_KEY,
-    ...laterItems.map((i) => i.key),
-  ];
-  // Skoori lähevad ainult selle nädala taskid: teistega praegu ei tegeleta.
-  const scoreTotal = doneItems.length + weekItems.length;
+  const listKeys = joinSections(
+    [todayItems, weekItems, nextWeekItems, laterItems].map((items) => items.map((i) => i.key)),
+  );
+  // Skoori lähevad tänased ja selle nädala taskid: teistega praegu ei tegeleta.
+  const scoreTotal = doneItems.length + activeCount;
 
   // Filtrita on kõik näidatavad taskid laaditud, nii et tundmatu võti on kustutatud task
   // ja langeb salvestamisel välja. Kuupäevafiltriga on teiste päevade päevataskid
@@ -809,12 +898,31 @@ export function TaskManagerWidget() {
   const knownKeys = new Set(allItems.map((i) => i.key));
   const keptOrder = filterDate
     ? fullOrder
-    : fullOrder.filter((key) => key === NEXT_WEEK_KEY || key === LATER_KEY || knownKeys.has(key));
+    : fullOrder.filter((key) => isMarker(key) || knownKeys.has(key));
+
+  // Uue taski id jõuab serverist hiljem; selleks ajaks võib järjekord olla muutunud.
+  const keptOrderRef = useRef(keptOrder);
+  useEffect(() => {
+    keptOrderRef.current = keptOrder;
+  });
 
   // Lähtestada on midagi ainult siis, kui "See nädal" all on lohistatud ridu.
-  const hasCustomOrder = fullOrder.slice(0, nextWeekAt).some((key) => savedKeys.has(key));
+  const hasCustomOrder = sections[THIS_WEEK].some((key) => savedKeys.has(key));
 
   const saveOrder = (order: string[]) => updateOrder.mutate(toSavedOrder(order, weekStart));
+
+  /** Uus kuupäev viib taski oma pealkirja alla, ka allapoole; eemaldamine jätab ta paigale. */
+  function setDueDate(key: string, id: string, projectId: string, dueDate: string | null) {
+    updateProjectTaskDueDate.mutate({ id, projectId, dueDate });
+    const current = sectionByKey.get(key);
+    const target = dueDate ? sectionForDate(dueDate, today, weekStart) : current;
+    // Paigal püsiv task salvestub ka, et lohistamata rida ei langeks "See nädal" alla.
+    saveOrder(
+      target === undefined || target === current
+        ? keptOrder
+        : moveToSection(keptOrder, key, target),
+    );
+  }
 
   function handleDragEnd(event: DragEndEvent) {
     const { active: dragged, over } = event;
@@ -826,9 +934,9 @@ export function TaskManagerWidget() {
     saveOrder(moveInOrder(keptOrder, listKeys, from, to));
   }
 
-  /** Vaikejärjekord tagasi; edasi lükatud taskid jäävad oma pealkirja alla. */
+  /** Vaikejärjekord tagasi; tänased ja edasi lükatud taskid jäävad oma pealkirja alla. */
   function resetOrder() {
-    const [, nextWeek, later] = splitSections(keptOrder).map((section) => {
+    const [todayKeys, , nextWeek, later] = splitSections(keptOrder).map((section) => {
       const keys = new Set(section);
       return [
         ...allItems
@@ -839,7 +947,9 @@ export function TaskManagerWidget() {
       ];
     });
     saveOrder(
-      nextWeek.length + later.length > 0 ? [NEXT_WEEK_KEY, ...nextWeek, LATER_KEY, ...later] : [],
+      todayKeys.length + nextWeek.length + later.length > 0
+        ? joinSections([todayKeys, [], nextWeek, later])
+        : [],
     );
   }
 
@@ -899,6 +1009,12 @@ export function TaskManagerWidget() {
               enterKeyHint="done"
               aria-label="Uue taski pealkiri"
             />
+            <SectionPicker
+              value={addSection}
+              onChange={setNewSection}
+              locked={sectionLocked}
+              lockedLabel={newDate ? "Kuupäev määrab pealkirja" : "Päevatask läheb tänasesse"}
+            />
             <DateField
               value={newDate}
               onChange={setNewDate}
@@ -925,13 +1041,20 @@ export function TaskManagerWidget() {
             </p>
           ) : (
             <>
-              <div className="flex items-baseline justify-between gap-3 border-b border-border/40 pb-3 pt-6">
-                <h3 className="text-sm font-medium text-foreground">See nädal</h3>
-                {weekItems.length > 0 && (
-                  <span className="font-mono text-xs text-muted">{weekItems.length}</span>
+              <div className="border-b border-border/40 pb-3 pt-6">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 className="text-sm font-medium text-foreground">{SECTION_TITLES[TODAY]}</h3>
+                  {todayItems.length > 0 && (
+                    <span className="font-mono text-xs text-muted">{todayItems.length}</span>
+                  )}
+                </div>
+                {todayItems.length === 0 && weekItems.length > 0 && (
+                  <p className="pt-1 text-sm text-muted">
+                    Lohista siia taskid, millega tegeled täna.
+                  </p>
                 )}
               </div>
-              {weekItems.length === 0 && (
+              {activeCount === 0 && (
                 <p className="py-5 text-sm text-muted">
                   {filterDate
                     ? doneItems.length > 0
@@ -964,12 +1087,21 @@ export function TaskManagerWidget() {
                 >
                   <SortableContext items={listKeys} strategy={verticalListSortingStrategy}>
                     <ul className="divide-y divide-border/40">
+                      {todayItems.map((item) => (
+                        <SortableTaskRow key={item.key} item={item} later={false} />
+                      ))}
+                      <SectionDivider
+                        id={THIS_WEEK_KEY}
+                        title={SECTION_TITLES[THIS_WEEK]}
+                        count={weekItems.length}
+                        hint="Lohista siia taskid, millega tegeled sel nädalal."
+                      />
                       {weekItems.map((item) => (
                         <SortableTaskRow key={item.key} item={item} later={false} />
                       ))}
                       <SectionDivider
                         id={NEXT_WEEK_KEY}
-                        title="Järgmine nädal"
+                        title={SECTION_TITLES[NEXT_WEEK]}
                         count={nextWeekItems.length}
                         hint="Lohista siia taskid, mis ootavad järgmist nädalat."
                       />
@@ -978,7 +1110,7 @@ export function TaskManagerWidget() {
                       ))}
                       <SectionDivider
                         id={LATER_KEY}
-                        title="Kunagi tulevikus"
+                        title={SECTION_TITLES[LATER]}
                         count={laterItems.length}
                         hint="Lohista siia taskid, millega praegu ei tegele."
                       />

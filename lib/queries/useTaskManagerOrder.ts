@@ -5,13 +5,22 @@ import { getTasksClient } from "@/lib/supabase/tasksClient";
 const ORDER_KEY = ["taskmanager-order"];
 
 /**
- * Piirimärgid lõikavad järjekorra kolmeks jaotiseks: enne `NEXT_WEEK_KEY`-d on "See nädal",
- * selle ja `LATER_KEY` vahel "Järgmine nädal", pärast `LATER_KEY`-d "Kunagi tulevikus".
- * Elavad taskide võtmetega samas massiivis, et tabel ei vajaks uut veergu; taski võti
- * (`today-…`, `personal-…`, `projects-…`) ei saa nendega kattuda.
+ * Piirimärgid lõikavad järjekorra neljaks jaotiseks: enne `THIS_WEEK_KEY`-d on "Täna",
+ * siis "See nädal" kuni `NEXT_WEEK_KEY`-ni, "Järgmine nädal" kuni `LATER_KEY`-ni ja selle
+ * järel "Kunagi tulevikus". Elavad taskide võtmetega samas massiivis, et tabel ei vajaks
+ * uut veergu; taski võti (`today-…`, `personal-…`, `projects-…`) ei saa nendega kattuda.
  */
+export const THIS_WEEK_KEY = "--this-week--";
 export const NEXT_WEEK_KEY = "--next-week--";
 export const LATER_KEY = "--later--";
+
+const MARKERS = [THIS_WEEK_KEY, NEXT_WEEK_KEY, LATER_KEY];
+
+/** Jaotiste indeksid järjekorras ülalt alla. */
+export const TODAY = 0;
+export const THIS_WEEK = 1;
+export const NEXT_WEEK = 2;
+export const LATER = 3;
 
 /**
  * Salvestatult kannab "Järgmine nädal" piir selle nädala esmaspäeva, mille kohta ta käib
@@ -19,37 +28,50 @@ export const LATER_KEY = "--later--";
  */
 const SAVED_NEXT_WEEK = /^--next-week--(?::(\d{4}-\d{2}-\d{2}))?$/;
 
+export const isMarker = (key: string) =>
+  key === THIS_WEEK_KEY || key === LATER_KEY || SAVED_NEXT_WEEK.test(key);
+
+/** Jaotised piirimärkidega kokku; `sections` on neli massiivi ülalt alla. */
+export function joinSections(sections: string[][]): string[] {
+  return sections.flatMap((keys, section) =>
+    section === 0 ? keys : [MARKERS[section - 1], ...keys],
+  );
+}
+
+/** Jaotised piirimärkideta: täna, see nädal, järgmine nädal, kunagi tulevikus. */
+export function splitSections(order: string[]): string[][] {
+  const bounds = [-1, ...MARKERS.map((marker) => order.indexOf(marker)), order.length];
+  return bounds.slice(1).map((end, i) => order.slice(bounds[i] + 1, end));
+}
+
 /**
- * Täisjärjekord, milles mõlemad piirimärgid on alati sees ja õiges järjekorras:
+ * Täisjärjekord, milles kõik piirimärgid on alati sees ja õiges järjekorras:
  * salvestatud võtmed oma kohal, salvestamata (uued) taskid "See nädal" lõpus.
  * `unsaved` peab juba olema vaikejärjekorras, `weekStart` on jooksva nädala esmaspäev.
+ * Vanemad salvestused ilma "Täna" või "Järgmine nädal" piirita annavad need jaotised tühjana.
  */
 export function withSectionMarkers(
   saved: string[],
   unsaved: string[],
   weekStart: string,
 ): string[] {
-  const isNextWeek = (key: string) => SAVED_NEXT_WEEK.test(key);
   const unique = [...new Set(saved)];
   const laterAt = unique.indexOf(LATER_KEY);
   const head = laterAt === -1 ? unique : unique.slice(0, laterAt);
-  const later = laterAt === -1 ? [] : unique.slice(laterAt + 1).filter((key) => !isNextWeek(key));
+  const later = laterAt === -1 ? [] : unique.slice(laterAt + 1).filter((key) => !isMarker(key));
 
-  const nextAt = head.findIndex(isNextWeek);
-  const stamp = nextAt === -1 ? undefined : SAVED_NEXT_WEEK.exec(head[nextAt])?.[1];
+  const thisWeekAt = head.indexOf(THIS_WEEK_KEY);
+  const today = thisWeekAt === -1 ? [] : head.slice(0, thisWeekAt).filter((key) => !isMarker(key));
+  const rest = thisWeekAt === -1 ? head : head.slice(thisWeekAt + 1);
+
+  const nextAt = rest.findIndex((key) => SAVED_NEXT_WEEK.test(key));
+  const stamp = nextAt === -1 ? undefined : SAVED_NEXT_WEEK.exec(rest[nextAt])?.[1];
   // Nädal, mille kohta "Järgmine nädal" käis, on käes: need taskid on nüüd selle nädala omad.
   const arrived = stamp !== undefined && stamp <= weekStart;
-  const tasks = head.filter((key) => !isNextWeek(key));
+  const tasks = rest.filter((key) => !isMarker(key));
   const split = nextAt === -1 || arrived ? tasks.length : nextAt;
 
-  return [
-    ...tasks.slice(0, split),
-    ...unsaved,
-    NEXT_WEEK_KEY,
-    ...tasks.slice(split),
-    LATER_KEY,
-    ...later,
-  ];
+  return joinSections([today, [...tasks.slice(0, split), ...unsaved], tasks.slice(split), later]);
 }
 
 /** Salvestuskuju: "Järgmine nädal" piir saab kaasa järgmise nädala esmaspäeva. */
@@ -58,18 +80,56 @@ export function toSavedOrder(order: string[], weekStart: string): string[] {
   return order.map((key) => (key === NEXT_WEEK_KEY ? stamped : key));
 }
 
-/** Jaotised piirimärkideta: see nädal, järgmine nädal, kunagi tulevikus. */
-export function splitSections(order: string[]): [string[], string[], string[]] {
-  const nextAt = order.indexOf(NEXT_WEEK_KEY);
-  const laterAt = order.indexOf(LATER_KEY);
-  return [order.slice(0, nextAt), order.slice(nextAt + 1, laterAt), order.slice(laterAt + 1)];
+/**
+ * Jaotis, kuhu kuupäev taski paneb: täna või möödas, ülejäänud see nädal (kuni
+ * pühapäevani), järgmine nädal või hiljem. Kuupäevad on kujul YYYY-MM-DD.
+ */
+export function sectionForDate(date: string, today: string, weekStart: string): number {
+  if (date <= today) return TODAY;
+  if (date < shiftDate(weekStart, 7)) return THIS_WEEK;
+  if (date < shiftDate(weekStart, 14)) return NEXT_WEEK;
+  return LATER;
+}
+
+/**
+ * Kuupäevaga taskid oma kuupäeva jaotisse. Lohistamata (`loose`) võti läheb täpselt sinna,
+ * lohistatud ainult ülespoole: kuupäeva lähenedes tõuseb task ise, aga kuupäevast varasemaks
+ * tõstetud task jääb sinna. Tõstetud võtmed lähevad uue jaotise lõppu.
+ */
+export function placeByDate(
+  order: string[],
+  dates: Map<string, string>,
+  loose: Set<string>,
+  today: string,
+  weekStart: string,
+): string[] {
+  const sections = splitSections(order);
+  const arriving: string[][] = sections.map(() => []);
+  const staying = sections.map((keys, section) =>
+    keys.filter((key) => {
+      const date = dates.get(key);
+      if (date === undefined) return true;
+      const target = sectionForDate(date, today, weekStart);
+      if (target === section || (target > section && !loose.has(key))) return true;
+      arriving[target].push(key);
+      return false;
+    }),
+  );
+  return joinSections(staying.map((keys, section) => [...keys, ...arriving[section]]));
+}
+
+/** Võti jaotise lõppu; kui seda järjekorras veel pole (just lisatud task), tuleb see juurde. */
+export function moveToSection(order: string[], key: string, section: number): string[] {
+  const sections = splitSections(order.filter((k) => k !== key));
+  sections[section].push(key);
+  return joinSections(sections);
 }
 
 /**
  * Kannab nähtavas nimekirjas (lahtised read ja piirid) tehtud lohistamise täisjärjekorda.
  * Peidetud read (tehtud, kuupäevafiltri taga) hoiavad oma kohta ja oma jaotist ka siis,
  * kui nähtav rida liigub üle piiri. `visible` peab olema `full` alamhulk ja mõlemas
- * peavad mõlemad piirimärgid sees olema.
+ * peavad kõik piirimärgid sees olema.
  */
 export function moveInOrder(full: string[], visible: string[], from: number, to: number): string[] {
   const moved = [...visible];
@@ -89,13 +149,13 @@ export function moveInOrder(full: string[], visible: string[], from: number, to:
   // Peidetud read, mille nähtavate ridade nihkumine viis võõrasse jaotisse.
   const strays = (section: number, from: string[][]) =>
     from.flat().filter((key) => home.get(key) === section);
-  const [thisWeek, nextWeek, later] = sections.map((keys, section) => [
-    ...strays(section, sections.slice(0, section)),
-    ...keys.filter((key) => shown.has(key) || home.get(key) === section),
-    ...strays(section, sections.slice(section + 1)),
-  ]);
-
-  return [...thisWeek, NEXT_WEEK_KEY, ...nextWeek, LATER_KEY, ...later];
+  return joinSections(
+    sections.map((keys, section) => [
+      ...strays(section, sections.slice(0, section)),
+      ...keys.filter((key) => shown.has(key) || home.get(key) === section),
+      ...strays(section, sections.slice(section + 1)),
+    ]),
+  );
 }
 
 export function useTaskManagerOrder() {
