@@ -938,6 +938,11 @@ html:has(.profile-dialog[open]) {
   }
 }
 
+/* Päevalause tuleb uue päevaga hägust teravaks, sama liikumisega mis vanasõna. */
+.day-line {
+  animation: proverb-word 600ms cubic-bezier(0.23, 1, 0.32, 1) 150ms both;
+}
+
 /* Kiirem südametöö: süda lööb kahe löögiga kiiremini, kui peaks. */
 .heart-race {
   transform-origin: center;

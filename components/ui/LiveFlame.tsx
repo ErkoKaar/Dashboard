@@ -1,4 +1,4 @@
-import { CSSProperties, useId } from "react";
+import { CSSProperties, useEffect, useId, useRef, useState } from "react";
 import type { StreakState } from "@/lib/queries/useHabitStreaks";
 
 // Kolm kihti (välimine keel, keskmine, kollane süda). Iga kiht väreleb oma rütmis ja ümber alumise
@@ -31,15 +31,40 @@ const SPARKS = [
   { left: "48%", dx: "-1px", delay: "1.15s" },
 ];
 
+// xl: suure loenduri kõrval (Nikotiinivaba), mobiilis veidi väiksem.
+const BOX = {
+  sm: "h-[18px] w-3.5",
+  lg: "h-11 w-8",
+  xl: "h-14 w-[42px] sm:h-16 sm:w-12",
+} as const;
+
 interface LiveFlameProps {
   state: StreakState;
-  size?: "lg" | "sm";
+  size?: keyof typeof BOX;
   className?: string;
+}
+
+/**
+ * Kasvab, kui sama habiti jada pikeneb (linnuke): võtmena leegi ümbrisele käivitab see sähvatuse
+ * (`flame-flare`). Habiti vahetus või jada lühenemine sähvatust ei anna.
+ */
+export function useFlareKey({ id, current }: { id: string; current: number }): number {
+  const previous = useRef({ id, current });
+  const [flareKey, setFlareKey] = useState(0);
+
+  useEffect(() => {
+    if (previous.current.id === id && current > previous.current.current) {
+      setFlareKey((key) => key + 1);
+    }
+    previous.current = { id, current };
+  }, [id, current]);
+
+  return flareKey;
 }
 
 export function LiveFlame({ state, size = "sm", className = "" }: LiveFlameProps) {
   const id = useId();
-  const box = size === "lg" ? "h-11 w-8" : "h-[18px] w-3.5";
+  const box = BOX[size];
 
   if (state === "cold") {
     return (
@@ -88,7 +113,7 @@ export function LiveFlame({ state, size = "sm", className = "" }: LiveFlameProps
           </svg>
         );
       })}
-      {size === "lg" &&
+      {size !== "sm" &&
         state === "lit" &&
         SPARKS.map((spark) => (
           <span

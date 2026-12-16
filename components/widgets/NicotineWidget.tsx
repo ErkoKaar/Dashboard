@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { CheckToggle } from "@/components/ui/CheckToggle";
+import { LiveFlame, useFlareKey } from "@/components/ui/LiveFlame";
 import { ChecklistRow, checklistTextClass } from "@/components/ui/ChecklistRow";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { WidgetTitle } from "@/components/ui/WidgetTitle";
@@ -141,11 +142,28 @@ const HARMS: Harm[] = [
   },
 ];
 
-const STATUS: Record<StreakState, string> = {
-  lit: "Täna puhas. Rong liigub koju poole.",
-  "at-risk": "Eilne päev oli puhas. Märgi tänane, kui jätsid padja võtmata.",
-  cold: "Astu maha esimeses peatuses: iga puhas päev viib jaama võrra koju.",
-};
+// Lause tänase päeva järgi: esimene nädal päevakaupa (võõrutus on siis kõige raskem), edasi vahemikena.
+const DAY_LINES: { from: number; line: string }[] = [
+  { from: 1, line: "Kõige raskem samm on maha astuda. Iga isu läheb mõne minutiga üle." },
+  {
+    from: 2,
+    line: "Teine ja kolmas päev on tavaliselt kõige raskemad. Isu tuleb lainena ja läheb üle.",
+  },
+  { from: 3, line: "Nikotiin on kehast väljas. Mis veel tõmbab, on harjumus, mitte keha." },
+  { from: 4, line: "Rong sõidab juba õiges suunas. Iga isu, mis üle läheb, teeb järgmise nõrgemaks." },
+  { from: 5, line: "Uni ja tuju võivad veel kõikuda. See on keha, mis end ümber seab, mitte tagasilöök." },
+  { from: 6, line: "Homme on nädal täis. Ära vaheta seda ühe padja vastu." },
+  { from: 7, line: "Nädal ilma padjata. Isu on nüüd külaline, mitte peremees." },
+  { from: 8, line: "Padi lubas rahu. Nüüd tuleb rahu ilma selleta, päev päeva järel." },
+  { from: 14, line: "Uni süveneb ja fookus püsib kauem. Seda ei andnud sulle ükski padi." },
+  { from: 30, line: "Kuu ilma. Mõte „ainult üks“ on vana rong, mis tahab sind tagasi." },
+  { from: 60, line: "Sa ei ole enam see, kes jätab maha. Sa oled see, kes nikotiini ei kasuta." },
+  { from: 90, line: "Kodus. Üks padi oleks pilet tagasi valele rongile." },
+];
+
+function dayLine(day: number): string {
+  return DAY_LINES.reduce((line, entry) => (day >= entry.from ? entry.line : line), DAY_LINES[0].line);
+}
 
 const ROW_HINT: Record<StreakState, string> = {
   lit: "Tänane jaam on käes.",
@@ -156,8 +174,11 @@ const ROW_HINT: Record<StreakState, string> = {
 function Counter({ streak }: { streak: HabitStreak }) {
   const toggle = useToggleHabit();
   const count = Math.round(useCountUp(streak.current, 900));
+  const flareKey = useFlareKey(streak);
   const { current, state } = streak;
   const done = state === "lit";
+  /** Mitmes päev täna on: täna märgitud päev on jadas juba sees, märkimata päev tuleb järgmisena. */
+  const day = done ? current : current + 1;
 
   return (
     <div className="flex h-full flex-col">
@@ -171,14 +192,21 @@ function Counter({ streak }: { streak: HabitStreak }) {
         >
           {count}
         </span>
+        <span
+          key={flareKey}
+          className={`flex ${flareKey > 0 ? "flame-flare" : ""}`}
+          aria-hidden
+        >
+          <LiveFlame state={state} size="xl" />
+        </span>
         <span className="text-sm text-muted" aria-hidden>
           {current === 1 ? "päev ilma padjata" : "päeva ilma padjata"}
         </span>
       </p>
-      <p
-        className={`mt-4 text-sm ${state === "at-risk" ? "font-medium text-warning" : "text-foreground/80"}`}
-      >
-        {STATUS[state]}
+      {/* Ohus jada hoiatus on linnukese rea vihjes (ROW_HINT). */}
+      <p key={day} className="day-line mt-4 text-sm leading-relaxed text-foreground/85">
+        <span className="mr-2 font-mono text-xs text-positive">Päev {day}</span>
+        {dayLine(day)}
       </p>
 
       <div className="mt-5 lg:mt-auto lg:pt-5">

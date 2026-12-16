@@ -3,7 +3,7 @@
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { Flame } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { LiveFlame } from "@/components/ui/LiveFlame";
+import { LiveFlame, useFlareKey } from "@/components/ui/LiveFlame";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { WidgetTitle } from "@/components/ui/WidgetTitle";
 import { CelebrationOverlay } from "@/components/ui/CelebrationOverlay";
@@ -84,21 +84,6 @@ function ProgressBar({
       />
     </span>
   );
-}
-
-/** Kasvab, kui sama habiti streak tõuseb: leek lahvatab korra. Laadimisel ja teise habiti puhul ei. */
-function useFlareKey({ id, current }: HabitStreak): number {
-  const previous = useRef({ id, current });
-  const [flareKey, setFlareKey] = useState(0);
-
-  useEffect(() => {
-    if (previous.current.id === id && current > previous.current.current) {
-      setFlareKey((key) => key + 1);
-    }
-    previous.current = { id, current };
-  }, [id, current]);
-
-  return flareKey;
 }
 
 function Hero({ streak }: { streak: HabitStreak }) {
