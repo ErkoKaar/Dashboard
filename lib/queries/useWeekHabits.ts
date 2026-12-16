@@ -4,16 +4,11 @@ import type { WeekDay } from "@/lib/date";
 import { groupTodayHabits, HABIT_COLUMNS } from "@/lib/today";
 import { HABIT_STREAKS_KEY } from "@/lib/queries/useHabitStreaks";
 
-// Habits-vaate tabel: aktiivsed habitid veergudena, päevade vahemiku (jooksev nädal või kuu) logid ja
-// päevamärkmed. Märkmed on eraldi päring (tabel supabase/habit_day_notes.sql), et nende viga tabelit
-// ei peataks. Nädal ja kuu on eraldi vahemälus, muudatused kirjutatakse mõlemasse.
+// Habits-vaate tabel: aktiivsed habitid veergudena ja päevade vahemiku (jooksev nädal või kuu) logid.
+// Nädal ja kuu on eraldi vahemälus, muudatused kirjutatakse mõlemasse.
 
 export const WEEK_HABITS_KEY = ["week-habits"];
-const WEEK_NOTES_KEY = ["week-habit-notes"];
 const TOGGLE_KEY = ["toggle-habit-log"];
-
-/** Sama piir mis andmebaasi check'is. */
-export const NOTE_MAX_LENGTH = 500;
 
 export interface WeekHabitColumn {
   id: string;
@@ -134,58 +129,6 @@ export function useToggleHabitLog() {
       queryClient.invalidateQueries({ queryKey: ["today-habits"] });
       queryClient.invalidateQueries({ queryKey: ["weekly-habit-stats"] });
       queryClient.invalidateQueries({ queryKey: HABIT_STREAKS_KEY });
-    },
-  });
-}
-
-export function useWeekNotes(days: WeekDay[]) {
-  const start = days[0].date;
-  const end = days[days.length - 1].date;
-
-  return useQuery({
-    queryKey: [...WEEK_NOTES_KEY, start, end],
-    queryFn: async (): Promise<Record<string, string>> => {
-      const { data, error } = await getTasksClient()
-        .from("habit_day_notes")
-        .select("date, note")
-        .gte("date", start)
-        .lte("date", end);
-
-      if (error) throw error;
-      return Object.fromEntries((data ?? []).map((row) => [row.date, row.note]));
-    },
-  });
-}
-
-export function useSaveDayNote() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    /** Tagastab salvestatud kuju (kärbitud); tühi märkus kustutab rea. */
-    mutationFn: async ({ date, note }: { date: string; note: string }): Promise<string> => {
-      const client = getTasksClient();
-      const { data: sessionData } = await client.auth.getSession();
-      const userId = sessionData.session?.user.id;
-      if (!userId) throw new Error("Pole sisse logitud");
-
-      const trimmed = note.trim().slice(0, NOTE_MAX_LENGTH);
-      const { error } = trimmed
-        ? await client
-            .from("habit_day_notes")
-            .upsert(
-              { user_id: userId, date, note: trimmed, updated_at: new Date().toISOString() },
-              { onConflict: "user_id,date" },
-            )
-        : await client.from("habit_day_notes").delete().eq("user_id", userId).eq("date", date);
-
-      if (error) throw error;
-      return trimmed;
-    },
-    onSuccess: (saved, { date }) => {
-      queryClient.setQueriesData<Record<string, string>>(
-        { queryKey: WEEK_NOTES_KEY },
-        (notes) => notes && { ...notes, [date]: saved },
-      );
     },
   });
 }
