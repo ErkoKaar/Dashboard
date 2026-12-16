@@ -3,6 +3,7 @@
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { Flame } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { LiveFlame } from "@/components/ui/LiveFlame";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { WidgetTitle } from "@/components/ui/WidgetTitle";
 import { CelebrationOverlay } from "@/components/ui/CelebrationOverlay";
@@ -16,14 +17,8 @@ import { useCountUp } from "@/lib/useCountUp";
 
 const CELEBRATE_MS = 2600;
 
-const FLAME_TONE: Record<StreakState, string> = {
-  lit: "text-accent-bright glow-stroke",
-  "at-risk": "text-warning",
-  cold: "text-muted/50",
-};
-
 const BAR_TONE: Record<StreakState, string> = {
-  lit: "bg-accent",
+  lit: "bg-gradient-to-r from-flame to-[#ffc23a]",
   "at-risk": "bg-warning/70",
   cold: "bg-muted/30",
 };
@@ -91,8 +86,24 @@ function ProgressBar({
   );
 }
 
+/** Kasvab, kui sama habiti streak tõuseb: leek lahvatab korra. Laadimisel ja teise habiti puhul ei. */
+function useFlareKey({ id, current }: HabitStreak): number {
+  const previous = useRef({ id, current });
+  const [flareKey, setFlareKey] = useState(0);
+
+  useEffect(() => {
+    if (previous.current.id === id && current > previous.current.current) {
+      setFlareKey((key) => key + 1);
+    }
+    previous.current = { id, current };
+  }, [id, current]);
+
+  return flareKey;
+}
+
 function Hero({ streak }: { streak: HabitStreak }) {
   const count = Math.round(useCountUp(streak.current, 900));
+  const flareKey = useFlareKey(streak);
   const { state, milestone, current } = streak;
 
   return (
@@ -101,16 +112,16 @@ function Hero({ streak }: { streak: HabitStreak }) {
         <span
           className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ring-1 transition-colors duration-300 ${
             state === "lit"
-              ? "bg-accent/[0.12] ring-accent/35"
+              ? "bg-flame/[0.1] ring-flame/30"
               : state === "at-risk"
                 ? "bg-warning/[0.08] ring-warning/30"
                 : "bg-white/[0.03] ring-white/[0.06]"
           }`}
           aria-hidden
         >
-          <Flame
-            className={`h-7 w-7 ${FLAME_TONE[state]} ${state === "lit" ? "flame-breathe" : ""}`}
-          />
+          <span key={flareKey} className={`flex ${flareKey > 0 ? "flame-flare" : ""}`}>
+            <LiveFlame state={state} size="lg" />
+          </span>
         </span>
         <div className="min-w-0">
           <p className="flex items-baseline gap-2">
@@ -152,10 +163,7 @@ function StreakRow({ streak }: { streak: HabitStreak }) {
       data-row
       className="tile-enter flex items-center gap-3 rounded-xl bg-white/[0.025] px-3 py-2"
     >
-      <Flame
-        className={`h-4 w-4 shrink-0 ${FLAME_TONE[state]} transition-colors duration-300`}
-        aria-hidden
-      />
+      <LiveFlame state={state} />
       <span className="min-w-0 flex-1 truncate text-sm text-foreground">{name}</span>
       {state === "at-risk" && <span className="shrink-0 text-[11px] text-warning">tee täna</span>}
       <ProgressBar

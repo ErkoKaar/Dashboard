@@ -27,6 +27,7 @@ const config: Config = {
           warm: "rgb(var(--positive-warm-rgb) / <alpha-value>)",
         },
         warning: "rgb(var(--warning-rgb) / <alpha-value>)",
+        flame: "rgb(var(--flame-rgb) / <alpha-value>)",
         destructive: "rgb(var(--destructive-rgb) / <alpha-value>)",
       },
       fontFamily: {

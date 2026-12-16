@@ -14,6 +14,7 @@
   --positive: #34d399;
   --positive-warm: #84cc16;
   --warning: #fbbf24;
+  --flame: #ff7a26;
   --destructive: #f87171;
 
   /* RGB-triplet mirrors of the colors above, used only so Tailwind's
@@ -30,11 +31,13 @@
   --positive-rgb: 52 211 153;
   --positive-warm-rgb: 132 204 22;
   --warning-rgb: 251 191 36;
+  --flame-rgb: 255 122 38;
   --destructive-rgb: 248 113 113;
 }
 
-/* Taeva valguse toon (SkyBackdrop seab kellaaja järgi). Registreeritud värvina, et vahetus ja
-   esimene süttimine kaartidel sujuks, mitte ei hüppaks. */
+/* Taeva valguse toon (SkyBackdrop seab kellaaja järgi). Registreeritud värvina, et .card-light
+   saaks selle üle sujuvalt minna. Üleminek on ainult .card-light'il: html-il arvutaks see iga
+   kaadri kogu lehe stiilid uuesti. */
 @property --sky-glow {
   syntax: "<color>";
   inherits: true;
@@ -42,7 +45,6 @@
 }
 
 html {
-  transition: --sky-glow 1400ms cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: dark;
   scrollbar-color: rgb(255 255 255 / 0.18) transparent;
 }
@@ -60,7 +62,8 @@ body {
 
 @layer components {
   /* Klaaspaneel: taevas paistab läbi, ülaserv püüab valgust. */
-  .glass {
+  .glass,
+  .card-glass {
     background:
       linear-gradient(
         165deg,
@@ -69,12 +72,18 @@ body {
         transparent 62%
       ),
       rgb(6 13 17 / 0.52);
-    -webkit-backdrop-filter: blur(28px) saturate(150%);
-    backdrop-filter: blur(28px) saturate(150%);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.14),
       inset 0 0 0 1px rgb(255 255 255 / 0.06),
       0 24px 48px -24px rgb(0 5 8 / 0.75);
+  }
+
+  /* Hägu ainult paneelidel, mis on sisu peal (menüü, dialoog, sisselogimine). Kaartide taga on
+     ainult pehme taevas, seal hägu ei paista, aga liikuva tausta peal arvutaks GPU selle iga
+     kaadri kõigil kaartidel uuesti. */
+  .glass {
+    -webkit-backdrop-filter: blur(28px) saturate(150%);
+    backdrop-filter: blur(28px) saturate(150%);
   }
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -123,6 +132,7 @@ body {
   }
 
   .card-light {
+    transition: --sky-glow 1400ms cubic-bezier(0.23, 1, 0.32, 1);
     background: radial-gradient(
       closest-side,
       color-mix(in srgb, var(--sky-glow) 30%, transparent),
@@ -443,7 +453,122 @@ html:has(.profile-dialog[open]) {
 .check-draw path {
   stroke-dasharray: 1 2;
   stroke-dashoffset: 0;
-  transition: stroke-dashoffset 260ms cubic-bezier(0.23, 1, 0.32, 1) 40ms;
+  transition: stroke-dashoffset 280ms cubic-bezier(0.23, 1, 0.32, 1) 110ms;
+}
+
+/* --- Linnukese märkimine (CheckToggle, ChecklistRow, ProgressRing) -------------------------------
+   Järjekord: nupp vajub (active) → põrkab lahti ja täide paisub keskelt → lööklaine ja sädemed →
+   linnuke joonistub → valgusjoon üle rea. Kõik läbi alla 0,8 s, ainult transform ja opacity. */
+@keyframes check-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  40% {
+    transform: scale(1.16);
+  }
+  70% {
+    transform: scale(0.96);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.check-pop {
+  animation: check-pop 480ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes check-fill-in {
+  from {
+    transform: scale(0.3);
+  }
+}
+
+.check-fill-in {
+  animation: check-fill-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes check-wave {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+.check-wave {
+  animation: check-wave 560ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes check-spark {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--spark-angle)) translateX(7px)
+      scale(var(--spark-stretch), 1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--spark-angle)) translateX(var(--spark-distance))
+      scale(0.3, 0.3);
+  }
+}
+
+.check-spark {
+  animation: check-spark 600ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes row-shine {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.row-shine {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--accent-bright-rgb) / 0.12) 35%,
+    rgb(255 255 255 / 0.16) 50%,
+    transparent
+  );
+  animation: row-shine 760ms cubic-bezier(0.65, 0, 0.35, 1) 90ms both;
+}
+
+@keyframes ring-wave {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+.ring-wave {
+  animation: ring-wave 700ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes ring-num-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  55% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.ring-num-pop {
+  animation: ring-num-pop 460ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 /* Rõnga kaar tõmbub nullist väärtuseni (ProgressRing). */
@@ -590,19 +715,140 @@ html:has(.profile-dialog[open]) {
   animation: line-draw 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
-/* Põlev leek (Streaks): aeglane hingamine, ainult üks element vaates. */
-@keyframes flame-breathe {
-  from {
-    transform: scale(1) translateY(0);
+/* --- Elav leek (LiveFlame, Streaks) -------------------------------------------------------------
+   Kolm kihti eri pikkusega tsüklitega (1,7 / 1,15 / 0,8 s), nii et kokku muster ei kordu. Kõik
+   kõikumine käib ümber leegi aluse. */
+.flame-layer {
+  transform-origin: 50% 94%;
+}
+
+.flame-outer {
+  animation: flame-flicker-outer 1.7s ease-in-out infinite;
+}
+
+.flame-middle {
+  animation: flame-flicker-middle 1.15s ease-in-out infinite;
+}
+
+.flame-core {
+  animation: flame-flicker-core 0.8s ease-in-out infinite;
+}
+
+@keyframes flame-flicker-outer {
+  0%,
+  100% {
+    transform: scale(1, 1) skewX(0deg);
   }
-  to {
-    transform: scale(1.07) translateY(-1px);
+  20% {
+    transform: scale(0.97, 1.05) skewX(-2.5deg);
+  }
+  45% {
+    transform: scale(1.03, 0.96) skewX(1.5deg);
+  }
+  70% {
+    transform: scale(0.98, 1.04) skewX(-1deg);
   }
 }
 
-.flame-breathe {
-  transform-origin: 50% 80%;
-  animation: flame-breathe 1.8s cubic-bezier(0.77, 0, 0.175, 1) infinite alternate;
+@keyframes flame-flicker-middle {
+  0%,
+  100% {
+    transform: scale(1, 1) translateX(0) skewX(0deg);
+  }
+  30% {
+    transform: scale(1.04, 0.95) translateX(0.4px) skewX(2deg);
+  }
+  60% {
+    transform: scale(0.96, 1.08) translateX(-0.4px) skewX(-2deg);
+  }
+}
+
+@keyframes flame-flicker-core {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(0.92, 1.12);
+  }
+}
+
+.flame-glow {
+  background: radial-gradient(closest-side, rgb(var(--flame-rgb) / 0.42), transparent);
+  animation: flame-glow 2.3s ease-in-out infinite alternate;
+}
+
+@keyframes flame-glow {
+  from {
+    opacity: 0.6;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+.flame-spark {
+  animation: flame-spark 1.7s cubic-bezier(0.23, 1, 0.32, 1) infinite both;
+}
+
+@keyframes flame-spark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(1);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--spark-dx), -22px) scale(0.4);
+  }
+}
+
+/* Ohus leek: väiksem ja tuhmim, väreleb aeglaselt nagu hakkaks kustuma. */
+.flame-at-risk {
+  opacity: 0.85;
+  transform: scale(0.82);
+  transform-origin: 50% 94%;
+}
+
+.flame-at-risk .flame-outer {
+  animation-duration: 2.6s;
+}
+
+.flame-at-risk .flame-middle {
+  animation-duration: 1.9s;
+}
+
+.flame-at-risk .flame-core {
+  animation-duration: 1.4s;
+}
+
+.flame-at-risk .flame-glow {
+  opacity: 0.35;
+  animation: none;
+}
+
+/* Süttimine: streak kasvas, leek lahvatab korra. */
+@keyframes flame-flare {
+  0% {
+    transform: scale(0.85);
+  }
+  35% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.flame-flare {
+  transform-origin: 50% 90%;
+  animation: flame-flare 650ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

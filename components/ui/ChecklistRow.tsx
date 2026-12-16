@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 // Kontrollnimekirja rida (Today's Tasks, Habits): linnuke vasakul esimese rea kõrgusel, tekst murdub
 // nii mitmele reale kui vaja. Rea kõrgus tuleb tekstist, mitte ruudustikust, nii et midagi ei lõigata.
@@ -21,6 +21,14 @@ interface ChecklistRowProps {
 }
 
 export function ChecklistRow({ done, active, leading, trailing, children, className = "" }: ChecklistRowProps) {
+  // Valgusjoon jookseb üle rea ainult siis, kui rida saab tehtuks, mitte laadimisel.
+  const wasDone = useRef(done);
+  const [shineKey, setShineKey] = useState(0);
+  useEffect(() => {
+    if (done && !wasDone.current && !active) setShineKey((key) => key + 1);
+    wasDone.current = done;
+  }, [done, active]);
+
   // Tehtud rea aktsenditoon on eraldi kihil (.row-fill), et see saaks linnukese järel vasakult
   // sisse pühkida; rea enda taust jääb samaks.
   const tone = active
@@ -38,6 +46,15 @@ export function ChecklistRow({ done, active, leading, trailing, children, classN
         className="row-fill pointer-events-none absolute inset-0 -z-10 origin-left rounded-[inherit] bg-accent/[0.13]"
         aria-hidden
       />
+      {/* Oma lõikav kiht: rida ise ei lõika, sest linnukese sädemed lendavad reast välja. */}
+      {shineKey > 0 && (
+        <span
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]"
+          aria-hidden
+        >
+          <span key={shineKey} className="row-shine absolute inset-y-0 -left-1/2 w-1/2" />
+        </span>
+      )}
       <span className="flex h-6 shrink-0 items-center">{leading}</span>
       <div className="min-w-0 flex-1">{children}</div>
       {trailing && <span className="flex h-6 shrink-0 items-center gap-1.5">{trailing}</span>}

@@ -20,7 +20,7 @@ export function Card({ children, className = "" }: CardProps) {
   return (
     <div
       onPointerMove={handlePointerMove}
-      className={`glass group relative flex h-full min-h-[260px] flex-col overflow-hidden rounded-2xl p-5 ${className}`}
+      className={`card-glass group relative flex h-full min-h-[260px] flex-col overflow-hidden rounded-2xl p-5 ${className}`}
     >
       {/* Taeva valgus paistab ülanurgast sisse; toon tuleb SkyBackdropist (--sky-glow). */}
       <span
@@ -29,7 +29,7 @@ export function Card({ children, className = "" }: CardProps) {
       />
       <span
         ref={glareRef}
-        className="glass-glare pointer-events-none absolute -left-48 -top-48 -z-10 h-96 w-96 rounded-full bg-[radial-gradient(circle,rgb(255_255_255/0.07),transparent_65%)]"
+        className="glass-glare pointer-events-none absolute will-change-transform -left-48 -top-48 -z-10 h-96 w-96 rounded-full bg-[radial-gradient(circle,rgb(255_255_255/0.07),transparent_65%)]"
         aria-hidden
       />
       {children}

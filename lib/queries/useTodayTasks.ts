@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTasksClient } from "@/lib/supabase/tasksClient";
 import { todayDate } from "@/lib/date";
 import { combineTodayTasks, PROJECT_TASK_COLUMNS, TASK_COLUMNS, type TodayTask } from "@/lib/today";
@@ -11,6 +11,33 @@ import {
 export type { TodayTask };
 
 export const TODAY_TASKS_KEY = ["today-tasks"];
+const TODAY_TASK_TOGGLE_KEY = ["today-task-toggle"];
+
+function setTodayTaskDone(queryClient: QueryClient, id: string, done: boolean) {
+  queryClient.setQueriesData<TodayTask[]>({ queryKey: TODAY_TASKS_KEY }, (tasks) =>
+    tasks?.map((task) => (task.id === id ? { ...task, done } : task)),
+  );
+}
+
+/**
+ * Linnuke ilmub klõpsu hetkel, server ainult kinnitab. Kõik kolm taskiallikat (päev, kalender,
+ * projekt) kasutavad sama mutationKey't, et uuesti laadimine ootaks viimase klõpsu ära.
+ */
+export const todayTaskToggle = {
+  mutationKey: TODAY_TASK_TOGGLE_KEY,
+  async mark(queryClient: QueryClient, id: string, done: boolean) {
+    await queryClient.cancelQueries({ queryKey: TODAY_TASKS_KEY });
+    setTodayTaskDone(queryClient, id, done);
+  },
+  // Tagasi pööratakse ainult see rida: hetktõmmise taastamine kustutaks teised pooleli klõpsud.
+  revert(queryClient: QueryClient, id: string, done: boolean) {
+    setTodayTaskDone(queryClient, id, !done);
+  },
+  settle(queryClient: QueryClient) {
+    if (queryClient.isMutating({ mutationKey: TODAY_TASK_TOGGLE_KEY }) > 1) return;
+    return queryClient.invalidateQueries({ queryKey: TODAY_TASKS_KEY });
+  },
+};
 
 /**
  * Selle päeva taskid kahest allikast: päevataskid tasks-tabelist ja projekti-taskid,
@@ -82,6 +109,7 @@ export function useToggleCalendarTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: todayTaskToggle.mutationKey,
     mutationFn: async ({
       eventId,
       title,
@@ -114,7 +142,9 @@ export function useToggleCalendarTask() {
         if (error) throw error;
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: TODAY_TASKS_KEY }),
+    onMutate: ({ eventId, done }) => todayTaskToggle.mark(queryClient, eventId, done),
+    onError: (_error, { eventId, done }) => todayTaskToggle.revert(queryClient, eventId, done),
+    onSettled: () => todayTaskToggle.settle(queryClient),
   });
 }
 
@@ -122,6 +152,7 @@ export function useUpdateTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: todayTaskToggle.mutationKey,
     mutationFn: async ({ id, title, done }: { id: string; title?: string; done?: boolean }) => {
       const { error } = await getTasksClient()
         .from("tasks")
@@ -130,7 +161,13 @@ export function useUpdateTask() {
 
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: TODAY_TASKS_KEY }),
+    onMutate: async ({ id, done }) => {
+      if (done !== undefined) await todayTaskToggle.mark(queryClient, id, done);
+    },
+    onError: (_error, { id, done }) => {
+      if (done !== undefined) todayTaskToggle.revert(queryClient, id, done);
+    },
+    onSettled: () => todayTaskToggle.settle(queryClient),
   });
 }
 

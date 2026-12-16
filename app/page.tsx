@@ -247,7 +247,7 @@ export default function DashboardPage() {
 
       {visibleWidgets.length === 0 ? (
         <div
-          className={`glass flex flex-col items-center justify-center gap-1.5 rounded-2xl py-24 text-center ${leaving ? "view-out" : ""}`}
+          className={`card-glass flex flex-col items-center justify-center gap-1.5 rounded-2xl py-24 text-center ${leaving ? "view-out" : ""}`}
         >
           <p className="text-sm text-muted">Töövaade on veel tühi.</p>
           <p className="text-xs text-muted/60">Lisa siia oma töövidinad, kui need valmis on.</p>

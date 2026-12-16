@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTasksClient } from "@/lib/supabase/tasksClient";
 import { todayDate } from "@/lib/date";
-import { TODAY_TASKS_KEY } from "@/lib/queries/useTodayTasks";
+import { TODAY_TASKS_KEY, todayTaskToggle } from "@/lib/queries/useTodayTasks";
 
 export type Criticality = "critical" | "warning" | "on_track";
 export type ProjectSection = "projects" | "personal";
@@ -294,6 +294,7 @@ export function useToggleProjectTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: todayTaskToggle.mutationKey,
     mutationFn: async ({
       id,
       title,
@@ -330,13 +331,15 @@ export function useToggleProjectTask() {
         if (mirrorError) throw mirrorError;
       }
     },
+    onMutate: ({ id, done }) => todayTaskToggle.mark(queryClient, id, done),
+    onError: (_error, { id, done }) => todayTaskToggle.revert(queryClient, id, done),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["project-tasks", variables.projectId] });
       queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
       queryClient.invalidateQueries({ queryKey: KEY_TASKS_KEY });
       queryClient.invalidateQueries({ queryKey: ALL_PROJECT_TASKS_KEY });
-      queryClient.invalidateQueries({ queryKey: TODAY_TASKS_KEY });
     },
+    onSettled: () => todayTaskToggle.settle(queryClient),
   });
 }
 

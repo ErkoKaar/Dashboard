@@ -44,7 +44,7 @@ The dashboard is one page with a side menu. Each menu item is a view.
   <tr>
     <td width="50%" valign="top">
       <b>Today's Tasks</b><br>
-      One checklist for the day, built from three sources: day tasks, project tasks due today and calendar events marked as tasks. Ticking a project task completes it in the project too. A ring shows the daily score.
+      One checklist for the day, built from three sources: day tasks, project tasks due today and calendar events marked as tasks. Ticking a project task completes it in the project too, and every tick shows at once and rolls back if saving fails. A ring shows the daily score.
     </td>
     <td width="50%" valign="top">
       <b>Habits</b><br>
@@ -58,7 +58,7 @@ The dashboard is one page with a side menu. Each menu item is a view.
     </td>
     <td width="50%" valign="top">
       <b>Streaks</b><br>
-      Consecutive days per habit over the last 400 days. The longest running streak leads with a flame that is lit once today is done and warns while today is still open. Bars fill towards the next milestone (3, 7, 14, 30 days and on), and reaching one sets off a small celebration.
+      Consecutive days per habit over the last 400 days. The longest running streak leads with a living flame that burns once today is done and shrinks and dims while today is still open. Bars fill towards the next milestone (3, 7, 14, 30 days and on), and reaching one sets off a small celebration.
     </td>
   </tr>
 </table>
@@ -170,7 +170,7 @@ flowchart LR
 |---|---|
 | Framework | Next.js 15 (App Router), React 19, TypeScript |
 | Data | TanStack Query 5 with a `localStorage` persister, Supabase JS |
-| UI | Tailwind CSS 3, lucide-react, Recharts, dnd-kit, Tiptap, anime.js, ShaderGradient (three.js) for the sky |
+| UI | Tailwind CSS 3, lucide-react, Recharts, dnd-kit, Tiptap, anime.js, a hand-written WebGL shader for the sky |
 | Data sources | Supabase (x2), Google Calendar API, ESPN, EuroLeague API, estlatbl.com, fiba.basketball, YouTube, EstHoop API, Delfi, Chess.com, Open-Meteo |
 | Hosting | Vercel, functions in `fra1` |
 

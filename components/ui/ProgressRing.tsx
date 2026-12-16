@@ -111,7 +111,18 @@ export function ProgressRing({ done, total, size = 72, strokeWidth = 5, ...props
           />
         )}
       </svg>
-      <div className="absolute inset-0 flex items-center justify-center">
+      {burstKey !== null && (
+        <span
+          key={`wave-${burstKey}`}
+          className="ring-wave pointer-events-none absolute inset-0 rounded-full border-2 border-accent-bright/70"
+          aria-hidden
+        />
+      )}
+      {/* Kasvades number põrkab; võti vahetub ainult kasvu alguses ja lõpus. */}
+      <div
+        key={`num-${burstKey ?? "idle"}`}
+        className={`absolute inset-0 flex items-center justify-center ${burstKey !== null ? "ring-num-pop" : ""}`}
+      >
         {total === 0 ? (
           <ListTodo className="h-5 w-5 text-muted/60" aria-hidden />
         ) : isComplete ? (

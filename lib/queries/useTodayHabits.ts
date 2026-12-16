@@ -8,6 +8,17 @@ import { HABIT_STREAKS_KEY } from "@/lib/queries/useHabitStreaks";
 export type { TodayHabit };
 
 const TODAY_HABITS_KEY = ["today-habits"];
+const TODAY_HABIT_TOGGLE_KEY = ["today-habit-toggle"];
+
+/** Märgib habiti; ülemhabit on tehtud siis, kui kõik alamhabitid on (nagu groupTodayHabits). */
+function withHabitDone(habits: TodayHabit[], id: string, done: boolean): TodayHabit[] {
+  return habits.map((habit) => {
+    if (habit.id === id) return { ...habit, done };
+    if (!habit.children.some((child) => child.id === id)) return habit;
+    const children = habit.children.map((child) => (child.id === id ? { ...child, done } : child));
+    return { ...habit, children, done: children.every((child) => child.done) };
+  });
+}
 
 export function useTodayHabits() {
   return useQuery({
@@ -38,6 +49,7 @@ export function useToggleHabit() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: TODAY_HABIT_TOGGLE_KEY,
     mutationFn: async ({ habitId, done }: { habitId: string; done: boolean }) => {
       const client = getTasksClient();
       const today = todayDate();
@@ -48,7 +60,22 @@ export function useToggleHabit() {
 
       if (error) throw error;
     },
-    onSuccess: () => {
+    // Linnuke ilmub klõpsu hetkel, server ainult kinnitab.
+    onMutate: async ({ habitId, done }) => {
+      await queryClient.cancelQueries({ queryKey: TODAY_HABITS_KEY });
+      queryClient.setQueryData<TodayHabit[]>(
+        TODAY_HABITS_KEY,
+        (habits) => habits && withHabitDone(habits, habitId, done),
+      );
+    },
+    onError: (_error, { habitId, done }) => {
+      queryClient.setQueryData<TodayHabit[]>(
+        TODAY_HABITS_KEY,
+        (habits) => habits && withHabitDone(habits, habitId, !done),
+      );
+    },
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey: TODAY_HABIT_TOGGLE_KEY }) > 1) return;
       // Habits-vaate nädalatabel ja Streaks loevad samu logisid.
       queryClient.invalidateQueries({ queryKey: WEEK_HABITS_KEY });
       queryClient.invalidateQueries({ queryKey: HABIT_STREAKS_KEY });
