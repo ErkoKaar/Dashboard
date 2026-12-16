@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
 import { Repeat } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { DrawnCheck } from "@/components/ui/DrawnCheck";
@@ -9,6 +9,7 @@ import { TabButton } from "@/components/ui/TabButton";
 import { WidgetTitle } from "@/components/ui/WidgetTitle";
 import { SegmentedMeter } from "@/components/ui/SegmentedMeter";
 import { getCurrentMonthDates, getCurrentWeekDates, todayDate, type WeekDay } from "@/lib/date";
+import { habitIcon, habitInitial } from "@/lib/habitIcons";
 import { useCountUp } from "@/lib/useCountUp";
 import {
   NOTE_MAX_LENGTH,
@@ -17,6 +18,7 @@ import {
   useWeekHabits,
   useWeekNotes,
   type WeekHabitColumn,
+  type WeekHabitGroup,
 } from "@/lib/queries/useWeekHabits";
 
 // Habits-vaade: jooksva nädala või kuu tabel. Rida = päev, veerg = habit (alamhabitid ülemise nime
@@ -52,6 +54,38 @@ const STICKY_BG = "group-data-[scrolled=true]/scroll:bg-[rgb(9_17_22/0.96)]";
 const STICKY_BG_TODAY = "group-data-[scrolled=true]/scroll:bg-[rgb(20_28_33/0.97)]";
 const TODAY_TONE = "bg-white/[0.045]";
 
+// Veeru toon (rgb kolmik CSS-muutujas --tone): rühma joon, päise ikoon, linnuke ja "Days done". Üksik
+// habit on aktsendi tooniga, rühmad saavad järjekorras eri tooni, et naaberrühmad eristuksid.
+const SOLO_TONE = "var(--accent-bright-rgb)";
+const GROUP_TONES = [
+  "167 139 250", // violett
+  "var(--positive-rgb)",
+  "var(--warning-rgb)",
+  "var(--flame-rgb)",
+  "244 114 182", // roosa
+  "56 189 248", // taevasinine
+];
+
+const toneStyle = (tone: string) => ({ "--tone": tone }) as CSSProperties;
+// Aktiivne veerg (hiir, fookus või puudutus) saab oma tooni riba päisest jaluseni.
+const ACTIVE_BG = "bg-[rgb(var(--tone)/0.08)]";
+const EASE_OUT = "ease-[cubic-bezier(0.23,1,0.32,1)]";
+
+/** Habiti veeru id elemendi järgi (päis, lahter, jalus) või null väljaspool habiti veerge. */
+const columnOf = (e: SyntheticEvent) =>
+  (e.target as Element).closest<HTMLElement>("[data-col]")?.dataset.col ?? null;
+
+/** Habiti id → toon. Rühma toon on tema esimese habiti toon. */
+function habitTones(groups: WeekHabitGroup[]): Map<string, string> {
+  const tones = new Map<string, string>();
+  let parents = 0;
+  for (const group of groups) {
+    const tone = group.parent ? GROUP_TONES[parents++ % GROUP_TONES.length] : SOLO_TONE;
+    for (const habit of group.habits) tones.set(habit.id, tone);
+  }
+  return tones;
+}
+
 export function HabitWeekWidget() {
   const [range, setRange] = useState<Range>("week");
   const days = range === "week" ? getCurrentWeekDates() : getCurrentMonthDates();
@@ -66,7 +100,10 @@ export function HabitWeekWidget() {
   const columns = groups.flatMap((group) => group.habits);
   const hasParents = groups.some((group) => group.parent);
   const headRows = hasParents ? 2 : 1;
+  const tones = habitTones(groups);
   const [scrolled, setScrolled] = useState(false);
+  const [activeCol, setActiveCol] = useState<string | null>(null);
+  const pickColumn = (e: SyntheticEvent) => setActiveCol(columnOf(e));
 
   // Seis arvestab ainult kätte jõudnud päevi, muidu oleks esmaspäeval lagi 14%.
   const elapsed = days.filter((day) => day.date <= today);
@@ -118,17 +155,29 @@ export function HabitWeekWidget() {
           onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}
           className="group/scroll overflow-x-auto"
         >
-          <table className="w-full border-separate border-spacing-0 text-sm">
+          {/* Veeru esiletõst ühest kohast: hiir, klaviatuuri fookus ja puudutus (päisel või lahtril)
+              valivad veeru, mille ikooni kohale tuleb nimi. */}
+          <table
+            onMouseOver={pickColumn}
+            onFocus={pickColumn}
+            onClick={pickColumn}
+            onMouseLeave={() => setActiveCol(null)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) setActiveCol(null);
+            }}
+            className="w-full border-separate border-spacing-0 text-sm"
+          >
             <thead>
               <tr>
+                {/* w-px: kuupäev ja täituvus jäävad sisu laiuseks, ülejäänud ruum läheb märkustele. */}
                 <th
                   scope="col"
                   rowSpan={headRows}
-                  className={`${HEAD} ${STICKY} ${STICKY_BG} text-left`}
+                  className={`${HEAD} ${STICKY} ${STICKY_BG} w-px text-left`}
                 >
                   Date
                 </th>
-                <th scope="col" rowSpan={headRows} className={`${HEAD} text-left`}>
+                <th scope="col" rowSpan={headRows} className={`${HEAD} w-px text-left`}>
                   Progress
                 </th>
                 {groups.map((group) =>
@@ -137,24 +186,24 @@ export function HabitWeekWidget() {
                       key={group.id}
                       scope="colgroup"
                       colSpan={group.habits.length}
+                      style={toneStyle(tones.get(group.habits[0]?.id) ?? SOLO_TONE)}
                       className="px-2 pb-1.5 align-bottom"
                     >
                       <span
                         title={group.name}
-                        className="block truncate border-b border-white/15 pb-1.5 text-center text-[11px] font-medium uppercase tracking-[0.08em] text-muted"
+                        className="line-clamp-2 border-b border-[rgb(var(--tone)/0.4)] pb-1.5 text-center text-[11px] font-medium uppercase leading-tight tracking-[0.08em] text-[rgb(var(--tone)/0.9)]"
                       >
                         {group.name}
                       </span>
                     </th>
                   ) : (
-                    <th
+                    <HabitHead
                       key={group.id}
-                      scope="col"
+                      habit={group.habits[0]}
+                      tone={SOLO_TONE}
+                      active={activeCol === group.habits[0].id}
                       rowSpan={headRows}
-                      className="px-1 pb-2.5 align-bottom"
-                    >
-                      <HabitLabel name={group.name} />
-                    </th>
+                    />
                   ),
                 )}
                 <th scope="col" rowSpan={headRows} className={`${HEAD} pl-4 text-left`}>
@@ -167,9 +216,12 @@ export function HabitWeekWidget() {
                     .filter((group) => group.parent)
                     .flatMap((group) => group.habits)
                     .map((habit) => (
-                      <th key={habit.id} scope="col" className="px-1 pb-2.5 align-bottom">
-                        <HabitLabel name={habit.name} />
-                      </th>
+                      <HabitHead
+                        key={habit.id}
+                        habit={habit}
+                        tone={tones.get(habit.id) ?? SOLO_TONE}
+                        active={activeCol === habit.id}
+                      />
                     ))}
                 </tr>
               )}
@@ -190,6 +242,8 @@ export function HabitWeekWidget() {
                     index={index}
                     timing={day.date === today ? "today" : day.date < today ? "past" : "future"}
                     columns={columns}
+                    tones={tones}
+                    activeCol={activeCol}
                     doneIds={data?.done[day.date] ?? []}
                     note={notes.data?.[day.date] ?? ""}
                     // Kuni märkmed pole kohal, on väli lukus: muidu kirjutaks uus tekst olemasoleva üle.
@@ -217,9 +271,13 @@ export function HabitWeekWidget() {
                   return (
                     <td
                       key={habit.id}
-                      className="border-t border-white/10 px-1 pt-3 text-center font-mono text-xs tabular-nums"
+                      data-col={habit.id}
+                      style={toneStyle(tones.get(habit.id) ?? SOLO_TONE)}
+                      className={`rounded-b-lg border-t border-white/10 px-0.5 pb-2 pt-3 text-center font-mono text-xs tabular-nums transition-colors duration-150 ${activeCol === habit.id ? ACTIVE_BG : ""}`}
                     >
-                      <span className={days > 0 ? "text-foreground" : "text-muted"}>{days}</span>
+                      <span className={days > 0 ? "text-[rgb(var(--tone))]" : "text-muted"}>
+                        {days}
+                      </span>
                       <span className="text-muted/60">/{elapsed.length}</span>
                     </td>
                   );
@@ -258,15 +316,50 @@ function WeekScore({ done, total }: { done: number; total: number }) {
   );
 }
 
-/** Veeru päis: nimi kuni kolmel real, täisnimi title'is. */
-function HabitLabel({ name }: { name: string }) {
+interface HabitHeadProps {
+  habit: WeekHabitColumn;
+  tone: string;
+  active: boolean;
+  rowSpan?: number;
+}
+
+/** Veeru päis: rühma tooni ikoon (või esitäht). Nimi tuleb ikooni kohale, kui veerg on aktiivne;
+ *  ekraanilugeja saab nime alati. */
+function HabitHead({ habit, tone, active, rowSpan }: HabitHeadProps) {
+  const Icon = habitIcon(habit.name);
+
   return (
-    <span
-      title={name}
-      className="mx-auto line-clamp-3 w-14 text-center text-[11px] font-medium leading-tight text-foreground/80 [overflow-wrap:anywhere] sm:w-[4.5rem]"
+    <th
+      scope="col"
+      rowSpan={rowSpan}
+      data-col={habit.id}
+      style={toneStyle(tone)}
+      className={`w-11 rounded-t-lg px-0.5 pb-2.5 align-bottom transition-colors duration-150 ${active ? ACTIVE_BG : ""}`}
     >
-      {name}
-    </span>
+      <span className="sr-only">{habit.name}</span>
+      <span aria-hidden className="relative mx-auto flex h-8 w-8">
+        <span
+          className={`pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 max-w-[14rem] -translate-x-1/2 truncate whitespace-nowrap rounded-md border border-white/10 bg-surface-hover px-2 py-0.5 text-[11px] font-medium leading-4 text-foreground shadow-lg transition-[opacity,transform] duration-150 ${EASE_OUT} ${
+            active ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
+          }`}
+        >
+          {habit.name}
+        </span>
+        <span
+          className={`flex h-8 w-8 items-center justify-center rounded-lg transition-[color,background-color,transform] duration-150 ${EASE_OUT} ${
+            active
+              ? "scale-110 bg-[rgb(var(--tone)/0.22)] text-[rgb(var(--tone))]"
+              : "bg-[rgb(var(--tone)/0.1)] text-[rgb(var(--tone)/0.85)]"
+          }`}
+        >
+          {Icon ? (
+            <Icon className="h-4 w-4" strokeWidth={2} />
+          ) : (
+            <span className="font-mono text-xs font-semibold">{habitInitial(habit.name)}</span>
+          )}
+        </span>
+      </span>
+    </th>
   );
 }
 
@@ -275,6 +368,8 @@ interface DayRowProps {
   index: number;
   timing: "past" | "today" | "future";
   columns: WeekHabitColumn[];
+  tones: Map<string, string>;
+  activeCol: string | null;
   doneIds: string[];
   note: string;
   notesReady: boolean;
@@ -287,6 +382,8 @@ function DayRow({
   index,
   timing,
   columns,
+  tones,
+  activeCol,
   doneIds,
   note,
   notesReady,
@@ -354,7 +451,13 @@ function DayRow({
       {columns.map((habit) => {
         const checked = doneIds.includes(habit.id);
         return (
-          <td key={habit.id} className={`${CELL} ${tone} px-1 text-center`}>
+          // !px-0.5: CELL-i px-2 jääks muidu peale ja veerg oleks 56 px, mitte 44.
+          <td
+            key={habit.id}
+            data-col={habit.id}
+            style={toneStyle(tones.get(habit.id) ?? SOLO_TONE)}
+            className={`${CELL} ${habit.id === activeCol ? ACTIVE_BG : tone} text-center !px-0.5 transition-colors duration-150`}
+          >
             <HabitCell
               checked={checked}
               disabled={isFuture}
@@ -385,7 +488,8 @@ interface HabitCellProps {
   onToggle: () => void;
 }
 
-// Nupp on 40 px, nähtav ring 24 px: tihedas ruudustikus peab pihta saama ka sõrmega.
+// Nupp on 40 px, nähtav ring 24 px: tihedas ruudustikus peab pihta saama ka sõrmega. Värv tuleb
+// veeru --tone'ist. Tulevane päev on ringi asemel täpp, et tühjad ringid ei kordaks ruudustikku.
 function HabitCell({ checked, disabled, label, onToggle }: HabitCellProps) {
   return (
     <button
@@ -399,17 +503,19 @@ function HabitCell({ checked, disabled, label, onToggle }: HabitCellProps) {
       onClick={onToggle}
       className="group/cell mx-auto flex h-10 w-10 cursor-pointer items-center justify-center rounded-full outline-none transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-accent-bright/70 enabled:active:scale-90 disabled:cursor-default"
     >
-      <span
-        className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition-[color,background-color,border-color,box-shadow] duration-200 ${
-          checked
-            ? "glow-sm border-accent bg-accent"
-            : disabled
-              ? "border-muted/20"
-              : "border-muted/60 group-hover/cell:border-accent"
-        }`}
-      >
-        {checked && <DrawnCheck className="h-3.5 w-3.5 text-background" />}
-      </span>
+      {disabled && !checked ? (
+        <span className="h-1 w-1 rounded-full bg-muted/30" />
+      ) : (
+        <span
+          className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition-[color,background-color,border-color,box-shadow] duration-200 ${
+            checked
+              ? "border-[rgb(var(--tone))] bg-[rgb(var(--tone))] shadow-[0_0_14px_-2px_rgb(var(--tone)/0.55)]"
+              : "border-[rgb(var(--tone)/0.4)] group-hover/cell:border-[rgb(var(--tone))]"
+          }`}
+        >
+          {checked && <DrawnCheck className="h-3.5 w-3.5 text-background" />}
+        </span>
+      )}
     </button>
   );
 }
