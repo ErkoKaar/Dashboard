@@ -8,7 +8,7 @@
 <h1 align="center">Dashboard</h1>
 
 <p align="center">
-  My start page: today's tasks and habits, calendar, money, chess and Estonian basketball on one screen, plus live NBA, EuroLeague, Estonian-Latvian league and FIBA Europe Cup views.
+  My start page: today's tasks, habits and calendar on one screen, plus live NBA, EuroLeague, Estonian-Latvian league and FIBA Europe Cup views.
 </p>
 
 <p align="center">
@@ -32,7 +32,7 @@
 </p>
 
 > [!NOTE]
-> The demo needs no login. Tasks, habits, projects, calendar, money, notes and files are made-up sample data that lives in your browser: change anything you like, a reload brings the demo back. The NBA, EuroLeague, Est-Lat and Europe Cup views, Delfi news and the weather are live.
+> The demo needs no login. Tasks, habits, projects, calendar, notes and files are made-up sample data that lives in your browser: change anything you like, a reload brings the demo back. The NBA, EuroLeague, Est-Lat and Europe Cup views, Delfi news and the weather are live.
 
 ## What's inside
 
@@ -56,28 +56,10 @@ The dashboard is one page with a side menu. Each menu item is a view.
       <b>Calendar</b><br>
       Today's and this week's Google Calendar events. Add one-off or weekly events, or mark an event as a task so it shows up in Today's Tasks. The header counts down to the next event.
     </td>
-    <td width="50%" valign="top">
-      <b>Chess</b><br>
-      Chess.com rapid rating with a three-month trend line, plus wins, losses and draws for this week and all time.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <b>Finance</b><br>
-      Bank balance and this month's income, expenses and net from FinanceTracker. An optional PIN, checked on the server, hides the numbers.
-    </td>
-    <td width="50%" valign="top">
-      <b>EstHoop</b><br>
-      The Estonian national team's next game with a live countdown, the latest result and its top scorer, and the club games of national team players.
-    </td>
   </tr>
 </table>
 
 The header has a clock, the weather in Tallinn and an animated WebGL sky that changes with the time of day.
-
-<p align="center">
-  <img src="docs/screenshots/personal-widgets.png" alt="Calendar, chess rating trend, finance balance and the EstHoop countdown" width="100%">
-</p>
 
 ### Other views
 
