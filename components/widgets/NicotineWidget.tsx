@@ -142,27 +142,66 @@ const HARMS: Harm[] = [
   },
 ];
 
-// Lause tänase päeva järgi: esimene nädal päevakaupa (võõrutus on siis kõige raskem), edasi vahemikena.
-const DAY_LINES: { from: number; line: string }[] = [
-  { from: 1, line: "Kõige raskem samm on maha astuda. Iga isu läheb mõne minutiga üle." },
-  {
-    from: 2,
-    line: "Teine ja kolmas päev on tavaliselt kõige raskemad. Isu tuleb lainena ja läheb üle.",
-  },
-  { from: 3, line: "Nikotiin on kehast väljas. Mis veel tõmbab, on harjumus, mitte keha." },
-  { from: 4, line: "Rong sõidab juba õiges suunas. Iga isu, mis üle läheb, teeb järgmise nõrgemaks." },
-  { from: 5, line: "Uni ja tuju võivad veel kõikuda. See on keha, mis end ümber seab, mitte tagasilöök." },
-  { from: 6, line: "Homme on nädal täis. Ära vaheta seda ühe padja vastu." },
-  { from: 7, line: "Nädal ilma padjata. Isu on nüüd külaline, mitte peremees." },
-  { from: 8, line: "Padi lubas rahu. Nüüd tuleb rahu ilma selleta, päev päeva järel." },
-  { from: 14, line: "Uni süveneb ja fookus püsib kauem. Seda ei andnud sulle ükski padi." },
-  { from: 30, line: "Kuu ilma. Mõte „ainult üks“ on vana rong, mis tahab sind tagasi." },
-  { from: 60, line: "Sa ei ole enam see, kes jätab maha. Sa oled see, kes nikotiini ei kasuta." },
-  { from: 90, line: "Kodus. Üks padi oleks pilet tagasi valele rongile." },
+type DayQuote = { from: number; text: string; author: string; source: string };
+
+// Päeva tsitaat: päevad 1–30 igaüks oma (võõrutus ja harjumus), edasi iga 3 päeva tagant,
+// päevast 90 jääb viimane. Sõnastus on Wikiquote'ist või algteksti avalikust tõlkest
+// (Long, Gummere, Legge, Ross, Müller), omistus on kontrollitud.
+const DAY_QUOTES: DayQuote[] = [
+  { from: 1, text: "He who has begun has half done. Dare to be wise; begin!", author: "Horace", source: "Epistles I.2" },
+  { from: 2, text: "Impression, wait for me a little. Let me see what you are and what you represent. Let me try you.", author: "Epictetus", source: "Discourses II.18" },
+  { from: 3, text: "Be patient and tough; some day this pain will be useful to you.", author: "Ovid", source: "Amores III.11" },
+  { from: 4, text: "We suffer more often in imagination than in reality.", author: "Seneca", source: "Letters to Lucilius 13" },
+  { from: 5, text: "It is difficulties that show what men are.", author: "Epictetus", source: "Discourses I.24" },
+  { from: 6, text: "What does not kill me, makes me stronger.", author: "Friedrich Nietzsche", source: "Twilight of the Idols" },
+  { from: 7, text: "Habit is habit, and not to be flung out of the window by any man, but coaxed downstairs one step at a time.", author: "Mark Twain", source: "Pudd'nhead Wilson" },
+  { from: 8, text: "Never suffer an exception to occur till the new habit is securely rooted in your life.", author: "William James", source: "The Principles of Psychology" },
+  { from: 9, text: "Each lapse is like the letting fall of a ball of string which one is carefully winding up; a single slip undoes more than a great many turns will wind again.", author: "William James", source: "The Principles of Psychology" },
+  { from: 10, text: "‘I won’t count this time!’ Well! he may not count it, and a kind Heaven may not count it; but it is being counted none the less.", author: "William James", source: "The Principles of Psychology" },
+  { from: 11, text: "Do not feed the habit: throw nothing on it which will increase it.", author: "Epictetus", source: "Discourses II.18" },
+  { from: 12, text: "Every habit and faculty is confirmed and strengthened by the corresponding actions.", author: "Epictetus", source: "Discourses II.18" },
+  { from: 13, text: "It is not because things are difficult that we do not dare, but because we do not dare, things are difficult.", author: "Seneca", source: "Letters to Lucilius 104" },
+  { from: 14, text: "Nothing great is produced suddenly, since not even the grape or the fig is.", author: "Epictetus", source: "Discourses I.15" },
+  { from: 15, text: "The tree which fills the arms grew from the tiniest sprout.", author: "Laozi", source: "Tao Te Ching 64" },
+  { from: 16, text: "It is by doing just acts that the just man is produced, and by doing temperate acts the temperate man.", author: "Aristotle", source: "Nicomachean Ethics II" },
+  { from: 17, text: "Drops of water hollow out a stone.", author: "Ovid", source: "Letters from the Black Sea IV.10" },
+  { from: 18, text: "Such as are thy habitual thoughts, such also will be the character of thy mind; for the soul is dyed by the thoughts.", author: "Marcus Aurelius", source: "Meditations V.16" },
+  { from: 19, text: "Begin at once to live, and count each separate day as a separate life.", author: "Seneca", source: "Letters to Lucilius 101" },
+  { from: 20, text: "Every noble work is at first impossible.", author: "Thomas Carlyle", source: "Past and Present" },
+  { from: 21, text: "We are what we repeatedly do. Excellence, then, is not an act but a habit.", author: "Will Durant", source: "The Story of Philosophy" },
+  { from: 22, text: "Each year one vicious habit rooted out, in time might make the worst man good throughout.", author: "Benjamin Franklin", source: "Poor Richard's Almanack, 1738" },
+  { from: 23, text: "That which is an obstacle on the road helps us on this road.", author: "Marcus Aurelius", source: "Meditations V.20" },
+  { from: 24, text: "Our greatest glory is not in never falling, but in rising every time we fall.", author: "Oliver Goldsmith", source: "The Citizen of the World" },
+  { from: 25, text: "In front of excellence the immortal gods have put sweat, and long and steep is the way to it, and rough at first.", author: "Hesiod", source: "Works and Days" },
+  { from: 26, text: "Practice is the best of all instructors.", author: "Publilius Syrus", source: "Maxim 439" },
+  { from: 27, text: "Well done is better than well said.", author: "Benjamin Franklin", source: "Poor Richard's Almanack, 1737" },
+  { from: 28, text: "First say to yourself what you would be; and then do what you have to do.", author: "Epictetus", source: "Discourses III.23" },
+  { from: 29, text: "When a man does not know what harbour he is making for, no wind is the right wind.", author: "Seneca", source: "Letters to Lucilius 71" },
+  { from: 30, text: "If you have intermitted thirty days, make a sacrifice to God. For the habit at first begins to be weakened, and then is completely destroyed.", author: "Epictetus", source: "Discourses II.18" },
+  { from: 33, text: "Keep the faculty of effort alive in you by a little gratuitous exercise every day.", author: "William James", source: "The Principles of Psychology" },
+  { from: 36, text: "Very little is needed to make a happy life.", author: "Marcus Aurelius", source: "Meditations VII.67" },
+  { from: 39, text: "Things do not change; we change.", author: "Henry David Thoreau", source: "Walden" },
+  { from: 42, text: "Courage is resistance to fear, mastery of fear — not absence of fear.", author: "Mark Twain", source: "Pudd'nhead Wilson" },
+  { from: 45, text: "If we have our own why in life, we shall get along with almost any how.", author: "Friedrich Nietzsche", source: "Twilight of the Idols" },
+  { from: 48, text: "As long as you live, keep learning how to live.", author: "Seneca", source: "Letters to Lucilius 76" },
+  { from: 51, text: "Wipe out the imagination. Stop pulling the strings. Confine thyself to the present.", author: "Marcus Aurelius", source: "Meditations VII.29" },
+  { from: 54, text: "One who, as often as he falls, rises again with greater defiance than ever.", author: "Seneca", source: "Letters to Lucilius 13" },
+  { from: 57, text: "No longer talk at all about the kind of man that a good man ought to be, but be such.", author: "Marcus Aurelius", source: "Meditations X.16" },
+  { from: 60, text: "Character is destiny.", author: "Heraclitus", source: "Fragment 119" },
+  { from: 63, text: "He who overcomes others is strong; he who overcomes himself is mighty.", author: "Laozi", source: "Tao Te Ching 33" },
+  { from: 66, text: "There is a victory and defeat — the first and best of victories, the lowest and worst of defeats — which each man gains or sustains at the hands, not of another, but of himself.", author: "Plato", source: "Laws I" },
+  { from: 69, text: "If one advances confidently in the direction of his dreams, and endeavors to live the life which he has imagined, he will meet with a success unexpected in common hours.", author: "Henry David Thoreau", source: "Walden" },
+  { from: 72, text: "Everybody thinks of changing humanity, and nobody thinks of changing himself.", author: "Leo Tolstoy", source: "Three Methods of Reform" },
+  { from: 75, text: "Do not act as if thou wert going to live ten thousand years. Death hangs over thee. While thou livest, while it is in thy power, be good.", author: "Marcus Aurelius", source: "Meditations IV.17" },
+  { from: 78, text: "One swallow does not make a summer, nor does one day; and so too one day, or a short time, does not make a man blessed and happy.", author: "Aristotle", source: "Nicomachean Ethics I" },
+  { from: 81, text: "Seize the very first possible opportunity to act on every resolution you make.", author: "William James", source: "The Principles of Psychology" },
+  { from: 84, text: "The journey of a thousand li commenced with a single step.", author: "Laozi", source: "Tao Te Ching 64" },
+  { from: 87, text: "But when you come to the top, then it is easy, even though it is hard.", author: "Hesiod", source: "Works and Days" },
+  { from: 90, text: "If one man conquer in battle a thousand times thousand men, and if another conquer himself, he is the greatest of conquerors.", author: "The Buddha", source: "Dhammapada 103" },
 ];
 
-function dayLine(day: number): string {
-  return DAY_LINES.reduce((line, entry) => (day >= entry.from ? entry.line : line), DAY_LINES[0].line);
+function dayQuote(day: number): DayQuote {
+  return DAY_QUOTES.reduce((quote, entry) => (day >= entry.from ? entry : quote), DAY_QUOTES[0]);
 }
 
 const ROW_HINT: Record<StreakState, string> = {
@@ -179,6 +218,7 @@ function Counter({ streak }: { streak: HabitStreak }) {
   const done = state === "lit";
   /** Mitmes päev täna on: täna märgitud päev on jadas juba sees, märkimata päev tuleb järgmisena. */
   const day = done ? current : current + 1;
+  const quote = dayQuote(day);
 
   return (
     <div className="flex h-full flex-col">
@@ -204,10 +244,22 @@ function Counter({ streak }: { streak: HabitStreak }) {
         </span>
       </p>
       {/* Ohus jada hoiatus on linnukese rea vihjes (ROW_HINT). */}
-      <p key={day} className="day-line mt-4 text-sm leading-relaxed text-foreground/85">
-        <span className="mr-2 font-mono text-xs text-positive">Päev {day}</span>
-        {dayLine(day)}
-      </p>
+      <figure key={day} className="day-line mt-5 border-l-2 border-positive/60 pl-4">
+        <p className="font-mono text-xs text-positive">Päev {day}</p>
+        <blockquote className="mt-1.5 text-pretty font-display text-base font-medium leading-snug tracking-[-0.01em] text-foreground sm:text-lg">
+          {/* Avajutumärk ripub vasakule, et tekst jääks „Päev N“ joonele. */}
+          <span className="-ml-[0.42em] text-positive" aria-hidden>
+            “
+          </span>
+          {quote.text}
+          <span className="text-positive" aria-hidden>
+            ”
+          </span>
+        </blockquote>
+        <figcaption className="mt-2 text-xs text-muted">
+          {quote.author}, <cite className="not-italic text-muted/70">{quote.source}</cite>
+        </figcaption>
+      </figure>
 
       <div className="mt-5 lg:mt-auto lg:pt-5">
         {streak.hasChildren ? (
