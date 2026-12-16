@@ -25,7 +25,7 @@ import { useToggleHabit } from "@/lib/queries/useTodayHabits";
 import { useCountUp } from "@/lib/useCountUp";
 
 // Habits-vaate plokk nikotiinipatjade mahajätmiseks. Puhtaid päevi loeb TaskManageri habit, mille
-// nimes on "nikotiin" (või "nicotine"): iga linnuke on üks päev ilma padjata. Rongiliin on vanasõna
+// nimes on "nikotiin" (või "nicotine"), ka alamhabit (Quit → No nicotine): iga linnuke on üks päev ilma padjata. Rongiliin on vanasõna
 // pilt: iga puhas päev viib jaama võrra koju tagasi.
 
 const HABITS_URL = "https://taskzen-phi.vercel.app/tasks/habits";
@@ -213,8 +213,8 @@ function MissingHabit() {
         0
       </p>
       <p className="mt-4 text-sm text-foreground/80">
-        Lisa TaskManageris habit nimega „Nikotiinivaba“. Siis on iga linnuke üks puhas päev ja rong
-        hakkab koju sõitma.
+        Lisa TaskManageris habit, mille nimes on „nicotine“ või „nikotiin“ (nt Quit → No nicotine).
+        Siis on iga linnuke üks puhas päev ja rong hakkab koju sõitma.
       </p>
       <a
         href={HABITS_URL}
@@ -380,7 +380,7 @@ function HarmCard({ harm, index }: { harm: Harm; index: number }) {
 }
 
 export function NicotineWidget() {
-  const { data, isLoading, error } = useHabitStreaks();
+  const { data, isLoading, error } = useHabitStreaks({ withChildren: true });
   const streak = data?.find((s) => HABIT_NAME.test(s.name));
 
   return (

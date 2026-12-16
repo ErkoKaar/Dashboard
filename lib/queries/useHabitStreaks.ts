@@ -4,7 +4,8 @@ import { shiftDate, todayDate } from "@/lib/date";
 import { groupTodayHabits, HABIT_COLUMNS } from "@/lib/today";
 
 // Streaks-vidin: iga ülemise habiti järjestikused tehtud päevad. Ülemine habit on päeval tehtud, kui
-// kõik tema praegused alamhabitid on tehtud (sama reegel mis Daily score'il).
+// kõik tema praegused alamhabitid on tehtud (sama reegel mis Daily score'il). Vahemälus on ka iga
+// alamhabiti oma jada (nikotiiniplokk loeb Quit → No nicotine), Streaks-vidin näeb ainult ülemisi.
 
 export const HABIT_STREAKS_KEY = ["habit-streaks"];
 
@@ -29,6 +30,8 @@ export interface HabitStreak {
   current: number;
   best: number;
   state: StreakState;
+  /** Ülemise habiti id alamhabitil, ülemisel habitil null. */
+  parentId: string | null;
   /** Alamhabititega habiti päev tuleb alamhabitidest; tema enda linnuke streaki ei muuda. */
   hasChildren: boolean;
   /** Viimane läbitud verstapost (või 0) ja järgmine; järgmine on null pärast viimast. */
@@ -124,7 +127,10 @@ async function fetchLogs(from: string, to: string): Promise<LogRow[]> {
   return rows;
 }
 
-export function useHabitStreaks() {
+const rootsOnly = (streaks: HabitStreak[]) => streaks.filter((streak) => streak.parentId === null);
+
+/** Vaikimisi ainult ülemised habitid; `withChildren` annab ka alamhabitite jadad. */
+export function useHabitStreaks({ withChildren = false }: { withChildren?: boolean } = {}) {
   const today = todayDate();
 
   return useQuery({
@@ -152,26 +158,38 @@ export function useHabitStreaks() {
       }
 
       const empty = new Set<string>();
-      const streaks = groupTodayHabits(habits ?? [], new Set()).map((root): HabitStreak => {
+      const toStreak = (
+        habit: { id: string; name: string },
+        parentId: string | null,
+        hasChildren: boolean,
+        done: Set<string>,
+      ): HabitStreak => {
+        const streak = computeStreak(done, today, windowStart);
+        return {
+          id: habit.id,
+          name: habit.name,
+          ...streak,
+          parentId,
+          hasChildren,
+          milestone: milestoneRange(streak.current),
+        };
+      };
+
+      const streaks = groupTodayHabits(habits ?? [], new Set()).flatMap((root) => {
         // Ülemise habiti enda logid ei loe: päev on tehtud, kui kõigil alamhabitidel on logi.
+        const childDates = root.children.map((child) => datesByHabit.get(child.id) ?? empty);
         let done: Set<string>;
-        if (root.children.length === 0) {
+        if (childDates.length === 0) {
           done = datesByHabit.get(root.id) ?? empty;
         } else {
-          const [first, ...rest] = root.children.map(
-            (child) => datesByHabit.get(child.id) ?? empty,
-          );
+          const [first, ...rest] = childDates;
           done = new Set([...first].filter((day) => rest.every((dates) => dates.has(day))));
         }
 
-        const streak = computeStreak(done, today, windowStart);
-        return {
-          id: root.id,
-          name: root.name,
-          ...streak,
-          hasChildren: root.children.length > 0,
-          milestone: milestoneRange(streak.current),
-        };
+        return [
+          toStreak(root, null, root.children.length > 0, done),
+          ...root.children.map((child, i) => toStreak(child, root.id, false, childDates[i])),
+        ];
       });
 
       // Pikim käimasolev ees; võrdsete puhul täna tehtud enne ohus olevat, siis rekord.
@@ -184,5 +202,6 @@ export function useHabitStreaks() {
           a.name.localeCompare(b.name, "et"),
       );
     },
+    select: withChildren ? undefined : rootsOnly,
   });
 }
