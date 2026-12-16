@@ -78,7 +78,7 @@ export function ProgressRing({ done, total, size = 72, strokeWidth = 5, ...props
       role="img"
       aria-label={props["aria-label"] ?? `${done}/${total} tehtud`}
     >
-      <svg width={size} height={size} className="-rotate-90">
+      <svg width={size} height={size} className="-rotate-90 overflow-visible">
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="var(--accent)" />
