@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { FolderTree, ListChecks, LogOut, Repeat, StickyNote, User } from "lucide-react";
 import { ClockWidget } from "@/components/widgets/ClockWidget";
@@ -88,6 +88,38 @@ function GreetingTitle({ text, animate }: { text: string; animate: boolean }) {
   );
 }
 
+// Nii kaua on .widget-in peal: vidinad (70 ms vahega) ja nende read (40 ms vahega) jõuavad sisse ka
+// siis, kui andmed saabuvad veidi pärast vaatevahetust. Hiljem lisatud rida tuleb tile-enter'iga.
+const ENTER_WINDOW_MS = 1600;
+// Vana vaate lahkumine (.view-out), enne kui uus vaade renderdatakse.
+const LEAVE_MS = 140;
+
+type WidgetList = typeof WIDGET_REGISTRY;
+
+// Võti on vaade: iga vaatevahetus annab uue ruudustiku, mille vidinad ja read sisenevad järjest.
+function WidgetGrid({ widgets, leaving }: { widgets: WidgetList; leaving: boolean }) {
+  const [entering, setEntering] = useState(true);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setEntering(false), ENTER_WINDOW_MS);
+    return () => clearTimeout(timeout);
+  }, []);
+
+  return (
+    <div className={`grid grid-cols-12 gap-5 ${leaving ? "view-out" : ""}`}>
+      {widgets.map(({ id, Component, colSpan }, i) => (
+        <div
+          key={id}
+          className={`${entering ? "widget-in " : ""}${colSpan}`}
+          style={{ "--widget-i": i } as CSSProperties}
+        >
+          <Component />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function formatCountdown(target: Date, now: Date): string {
   const totalMinutes = Math.max(0, Math.round((target.getTime() - now.getTime()) / 60000));
   const hours = Math.floor(totalMinutes / 60);
@@ -103,10 +135,29 @@ export default function DashboardPage() {
   // Tervitus on ainult Personal vaates. Pärast esimest vaatevahetust on sissetulek nähtud:
   // tagasi tulles ilmub see kohe, mitte uuesti hägust (vaateid vahetatakse sageli).
   const [introSeen, setIntroSeen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  useEffect(() => () => clearTimeout(leaveTimer.current), []);
+
+  // Vana vaade lahkub enne uue renderdamist. Kiire teine valik lahkumise ajal võidab: kehtib viimane.
   function selectContext(id: DashboardContext) {
     setIntroSeen(true);
-    setDashboardContext(id);
+    clearTimeout(leaveTimer.current);
+    if (id === dashboardContext) {
+      setLeaving(false);
+      return;
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setLeaving(false);
+      setDashboardContext(id);
+      return;
+    }
+    setLeaving(true);
+    leaveTimer.current = setTimeout(() => {
+      setLeaving(false);
+      setDashboardContext(id);
+    }, LEAVE_MS);
   }
 
   // Laadi anime.js sisselogimise ajal ette, et tervitus ei peaks seda ootama.
@@ -170,7 +221,9 @@ export default function DashboardPage() {
 
         {/* Pilt tervituse rea keskel; subtiiter teises veerus, et algaks tervitusega samast servast. */}
         {dashboardContext === "personal" && (
-          <div className="mt-10 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 sm:mt-16 sm:gap-x-5">
+          <div
+            className={`mt-10 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 sm:mt-16 sm:gap-x-5 ${leaving ? "view-out" : ""}`}
+          >
             <Image
               src={profilePhoto}
               alt="Erko Kaar"
@@ -193,22 +246,14 @@ export default function DashboardPage() {
       </header>
 
       {visibleWidgets.length === 0 ? (
-        <div className="glass flex flex-col items-center justify-center gap-1.5 rounded-2xl py-24 text-center">
+        <div
+          className={`glass flex flex-col items-center justify-center gap-1.5 rounded-2xl py-24 text-center ${leaving ? "view-out" : ""}`}
+        >
           <p className="text-sm text-muted">Töövaade on veel tühi.</p>
           <p className="text-xs text-muted/60">Lisa siia oma töövidinad, kui need valmis on.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-12 gap-5">
-          {visibleWidgets.map(({ id, Component, colSpan }, i) => (
-            <div
-              key={id}
-              className={`animate-rise-in ${colSpan}`}
-              style={{ animationDelay: `${i * 50}ms` }}
-            >
-              <Component />
-            </div>
-          ))}
-        </div>
+        <WidgetGrid key={dashboardContext} widgets={visibleWidgets} leaving={leaving} />
       )}
     </main>
   );

@@ -1,8 +1,9 @@
 "use client";
 
 import { Fragment, useRef, useState } from "react";
-import { Check, Repeat } from "lucide-react";
+import { Repeat } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { DrawnCheck } from "@/components/ui/DrawnCheck";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TabButton } from "@/components/ui/TabButton";
 import { WidgetTitle } from "@/components/ui/WidgetTitle";
@@ -399,17 +400,15 @@ function HabitCell({ checked, disabled, label, onToggle }: HabitCellProps) {
       className="group/cell mx-auto flex h-10 w-10 cursor-pointer items-center justify-center rounded-full outline-none transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-accent-bright/70 enabled:active:scale-90 disabled:cursor-default"
     >
       <span
-        className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors duration-200 ${
+        className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition-[color,background-color,border-color,box-shadow] duration-200 ${
           checked
-            ? "border-accent bg-accent"
+            ? "glow-sm border-accent bg-accent"
             : disabled
               ? "border-muted/20"
               : "border-muted/60 group-hover/cell:border-accent"
         }`}
       >
-        {checked && (
-          <Check className="pop-in h-3.5 w-3.5 text-background" strokeWidth={3} aria-hidden />
-        )}
+        {checked && <DrawnCheck className="h-3.5 w-3.5 text-background" />}
       </span>
     </button>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Fragment, useEffect, useState } from "react";
 import { CalendarDays, Check, Plus } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -156,10 +156,46 @@ function AddEventForm({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** Kellaajalise sündmuse algus ms-des; terve päeva sündmusel või vigasel ajal null. */
+function startTime(event: CalendarEvent): number | null {
+  if (event.allDay || !event.time) return null;
+  const ms = new Date(`${event.date}T${event.time}`).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function isOngoing(event: CalendarEvent, now: number): boolean {
+  const start = startTime(event);
+  if (start === null || event.end === null) return false;
+  return start <= now && now < new Date(event.end).getTime();
+}
+
 function EventRow({ event, now }: { event: CalendarEvent; now: number }) {
+  const ongoing = isOngoing(event, now);
   return (
-    <li className={`text-sm ${isPast(event, now) ? "text-muted/60 line-through" : ""}`}>
-      <span className="text-muted">{event.allDay ? "Terve päev" : event.time}</span> {event.title}
+    <li
+      data-row
+      className={`text-sm ${isPast(event, now) ? "text-muted/60 line-through" : ongoing ? "font-medium text-foreground" : ""}`}
+    >
+      {ongoing && (
+        <span className="glow-sm mr-2 inline-block h-1.5 w-1.5 rounded-full bg-accent-bright align-middle" aria-hidden />
+      )}
+      <span className={ongoing ? "text-accent-bright" : "text-muted"}>
+        {event.allDay ? "Terve päev" : event.time}
+      </span>{" "}
+      {event.title}
+      {ongoing && <span className="sr-only">, käib praegu</span>}
+    </li>
+  );
+}
+
+/** "Praegu" joon tänaste sündmuste vahel: punkt hingab, joon tõmbub ilmudes vasakult. */
+function NowMarker({ now }: { now: number }) {
+  const time = new Date(now).toLocaleTimeString("et-EE", { hour: "2-digit", minute: "2-digit" });
+  return (
+    <li className="flex items-center gap-2 py-1" aria-hidden>
+      <span className="now-dot glow-sm relative h-1.5 w-1.5 shrink-0 rounded-full bg-accent-bright" />
+      <span className="animate-line-draw h-px flex-1 bg-gradient-to-r from-accent-bright/70 to-transparent" />
+      <span className="font-mono text-[11px] tabular-nums text-accent-bright">{time}</span>
     </li>
   );
 }
@@ -213,25 +249,42 @@ export function CalendarWidget() {
       ) : tab === "today" ? (
         (() => {
           const todayEvents = data.filter((e) => e.date === todayDate());
+          // Joon läheb esimese veel algamata kellaajalise sündmuse ette (või lõppu, kui kõik on alanud).
+          // Ainult terve päeva sündmuste vahel pole ajal kohta, seal joont pole (-1).
+          const upcoming = todayEvents.findIndex((e) => {
+            const start = startTime(e);
+            return start !== null && start > now;
+          });
+          const hasTimed = todayEvents.some((e) => startTime(e) !== null);
+          const markerAt = !hasTimed ? -1 : upcoming === -1 ? todayEvents.length : upcoming;
           return todayEvents.length === 0 ? (
-            <p className="text-sm text-muted">Täna sündmusi pole.</p>
+            <p className="animate-tab-in text-sm text-muted">Täna sündmusi pole.</p>
           ) : (
-            <ul className="space-y-1">
-              {todayEvents.map((e) => (
-                <EventRow key={e.id} event={e} now={now} />
+            <ul className="animate-tab-in space-y-1">
+              {todayEvents.map((e, i) => (
+                <Fragment key={e.id}>
+                  {i === markerAt && <NowMarker now={now} />}
+                  <EventRow event={e} now={now} />
+                </Fragment>
               ))}
+              {markerAt === todayEvents.length && <NowMarker now={now} />}
             </ul>
           );
         })()
       ) : (
-        <div className="space-y-3">
+        <div className="animate-tab-in space-y-3">
           {getCurrentWeekDates().map(({ date, label }) => {
             const dayEvents = data.filter((e) => e.date === date);
             if (dayEvents.length === 0) return null;
+            const isToday = date === todayDate();
             return (
               <div key={date}>
-                <p className="text-xs text-muted">
+                <p className={`flex items-center gap-1.5 text-xs ${isToday ? "text-accent-bright" : "text-muted"}`}>
+                  {isToday && (
+                    <span className="glow-sm h-1.5 w-1.5 rounded-full bg-accent-bright" aria-hidden />
+                  )}
                   {label} {date}
+                  {isToday && <span className="sr-only">, täna</span>}
                 </p>
                 <ul className="space-y-1">
                   {dayEvents.map((e) => (

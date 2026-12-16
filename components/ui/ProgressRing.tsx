@@ -93,6 +93,8 @@ export function ProgressRing({ done, total, size = 72, strokeWidth = 5, ...props
           stroke="var(--surface-hover)"
           strokeWidth={strokeWidth}
         />
+        {/* Kaar tõmbub ilmudes nullist väärtuseni (.ring-arc). Tühjal kaarel hõõgust pole: ümarad
+            otsad jätaksid nulli juures helendava täpi. */}
         {total > 0 && (
           <circle
             cx={size / 2}
@@ -103,8 +105,9 @@ export function ProgressRing({ done, total, size = 72, strokeWidth = 5, ...props
             strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeDasharray={circumference}
-            strokeDashoffset={offset}
-            className="transition-all duration-500 ease-out"
+            opacity={done > 0 ? 1 : 0}
+            className={`ring-arc ${isComplete ? "glow-stroke-positive" : done > 0 ? "glow-stroke" : ""}`}
+            style={{ "--ring-offset": offset, "--ring-circ": circumference } as CSSProperties}
           />
         )}
       </svg>

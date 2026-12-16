@@ -2,7 +2,7 @@ import { nextDemoId, seedTables, type DemoProject, type Row } from "@/lib/demo/f
 
 // Demo Supabase: supabase-js ehitab päringu PostgREST URL-iks ja see moodul vastab sellele mälus olevast
 // tabelist. Hookid jäävad muutmata. Toetatud on see osa PostgRESTist, mida lib/queries kasutab: select
-// veergude loeteluna (ilma seosteta), filtrid eq/neq/gt/gte/lt/lte/is/in/or, order, limit, insert, upsert
+// veergude loeteluna (ilma seosteta), filtrid eq/neq/gt/gte/lt/lte/is/in/or, order, limit, offset, insert, upsert
 // (on_conflict), update, delete ning single/maybeSingle. Muudatused elavad lehe uuesti laadimiseni.
 
 type Tables = Record<string, Row[]>;
@@ -314,6 +314,9 @@ export async function handleSupabaseRequest(
         rows.filter((row) => filters.every((test) => test(row))),
         params.get("order"),
       );
+      // .range(from, to) saadab offset'i ja limit'i: lehekülgede kaupa lugemine (Streaks).
+      const offset = Number(params.get("offset"));
+      if (Number.isInteger(offset) && offset > 0) result = result.slice(offset);
       const limit = Number(params.get("limit"));
       if (Number.isInteger(limit) && limit > 0) result = result.slice(0, limit);
       return respondRows(result, params, headers, 200);

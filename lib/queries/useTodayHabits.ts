@@ -3,6 +3,7 @@ import { getTasksClient } from "@/lib/supabase/tasksClient";
 import { todayDate } from "@/lib/date";
 import { groupTodayHabits, HABIT_COLUMNS, type TodayHabit } from "@/lib/today";
 import { WEEK_HABITS_KEY } from "@/lib/queries/useWeekHabits";
+import { HABIT_STREAKS_KEY } from "@/lib/queries/useHabitStreaks";
 
 export type { TodayHabit };
 
@@ -48,8 +49,9 @@ export function useToggleHabit() {
       if (error) throw error;
     },
     onSuccess: () => {
-      // Habits-vaate nädalatabel loeb samu logisid.
+      // Habits-vaate nädalatabel ja Streaks loevad samu logisid.
       queryClient.invalidateQueries({ queryKey: WEEK_HABITS_KEY });
+      queryClient.invalidateQueries({ queryKey: HABIT_STREAKS_KEY });
       return queryClient.invalidateQueries({ queryKey: TODAY_HABITS_KEY });
     },
   });

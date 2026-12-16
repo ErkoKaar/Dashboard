@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Check, ChevronDown, Repeat } from "lucide-react";
+import { ChevronDown, Repeat } from "lucide-react";
+import { DrawnCheck } from "@/components/ui/DrawnCheck";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { WidgetTitle } from "@/components/ui/WidgetTitle";
@@ -110,8 +111,8 @@ function HabitRow({ habit, onToggle }: { habit: TodayHabit; onToggle: () => void
 function ParentProgress({ done, total }: { done: number; total: number }) {
   if (total > 0 && done === total) {
     return (
-      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent" aria-hidden>
-        <Check className="h-3.5 w-3.5 text-background" strokeWidth={3} />
+      <span className="glow-sm flex h-6 w-6 items-center justify-center rounded-full bg-accent" aria-hidden>
+        <DrawnCheck className="h-3.5 w-3.5 text-background" />
       </span>
     );
   }

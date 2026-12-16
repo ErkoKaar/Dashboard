@@ -1,7 +1,7 @@
 "use client";
 
 import { CSSProperties, useState } from "react";
-import { Check } from "lucide-react";
+import { DrawnCheck } from "@/components/ui/DrawnCheck";
 
 interface CheckToggleProps {
   checked: boolean;
@@ -62,12 +62,12 @@ export function CheckToggle({ checked, onChange, ...props }: CheckToggleProps) {
     <button
       type="button"
       onClick={handleClick}
-      className={`relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition-colors duration-200 ${
-        checked ? "border-accent bg-accent" : "border-muted/60 bg-transparent hover:border-accent"
+      className={`relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-90 ${
+        checked ? "glow-sm border-accent bg-accent" : "border-muted/60 bg-transparent hover:border-accent"
       }`}
       {...props}
     >
-      {checked && <Check className="h-3.5 w-3.5 text-background" strokeWidth={3} aria-hidden />}
+      {checked && <DrawnCheck className="h-3.5 w-3.5 text-background" />}
       {burstKey !== null && <ParticleBurst key={burstKey} />}
     </button>
   );

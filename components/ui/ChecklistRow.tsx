@@ -21,15 +21,23 @@ interface ChecklistRowProps {
 }
 
 export function ChecklistRow({ done, active, leading, trailing, children, className = "" }: ChecklistRowProps) {
+  // Tehtud rea aktsenditoon on eraldi kihil (.row-fill), et see saaks linnukese järel vasakult
+  // sisse pühkida; rea enda taust jääb samaks.
   const tone = active
     ? "border-accent/60 bg-white/[0.06]"
     : done
-      ? "border-accent/45 bg-accent/[0.13] shadow-[0_8px_24px_-16px_var(--accent)]"
+      ? "border-accent/45 bg-white/[0.025] shadow-[0_8px_24px_-16px_var(--accent)]"
       : "border-transparent bg-white/[0.025] hover:bg-white/[0.055]";
   return (
     <div
-      className={`group/row tile-enter relative flex items-start gap-3 rounded-xl border px-3 py-2.5 ${tone} ${className}`}
+      data-row
+      className={`group/row tile-enter relative isolate flex items-start gap-3 rounded-xl border px-3 py-2.5 ${tone} ${className}`}
     >
+      <span
+        data-on={done && !active ? "" : undefined}
+        className="row-fill pointer-events-none absolute inset-0 -z-10 origin-left rounded-[inherit] bg-accent/[0.13]"
+        aria-hidden
+      />
       <span className="flex h-6 shrink-0 items-center">{leading}</span>
       <div className="min-w-0 flex-1">{children}</div>
       {trailing && <span className="flex h-6 shrink-0 items-center gap-1.5">{trailing}</span>}

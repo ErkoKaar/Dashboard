@@ -58,6 +58,16 @@ export function SkyBackdrop() {
     };
   }, []);
 
+  // Taeva helendus valgustab ka kaarte (.card-light): üks valgus taustal ja klaasil.
+  useEffect(() => {
+    if (!phase) return;
+    const root = document.documentElement;
+    root.style.setProperty("--sky-glow", PALETTES[phase][0]);
+    return () => {
+      root.style.removeProperty("--sky-glow");
+    };
+  }, [phase]);
+
   if (!phase) return null;
 
   const colors = PALETTES[phase];

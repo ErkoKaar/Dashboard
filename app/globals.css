@@ -33,7 +33,16 @@
   --destructive-rgb: 248 113 113;
 }
 
+/* Taeva valguse toon (SkyBackdrop seab kellaaja järgi). Registreeritud värvina, et vahetus ja
+   esimene süttimine kaartidel sujuks, mitte ei hüppaks. */
+@property --sky-glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 html {
+  transition: --sky-glow 1400ms cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: dark;
   scrollbar-color: rgb(255 255 255 / 0.18) transparent;
 }
@@ -113,6 +122,14 @@ body {
     }
   }
 
+  .card-light {
+    background: radial-gradient(
+      closest-side,
+      color-mix(in srgb, var(--sky-glow) 30%, transparent),
+      transparent
+    );
+  }
+
   .sky-vignette {
     background: radial-gradient(120% 90% at 50% 35%, transparent 45%, rgb(0 0 0 / 0.55) 100%);
   }
@@ -121,6 +138,27 @@ body {
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+
+  /* Aktsendi hõõgus: aktiivne olek valgustab ümbrust. glow-sm väikestele olekutele (linnuke),
+     glow vidina peaelemendile, glow-stroke SVG joonele (rõnga kaar, leek). */
+  .glow-sm {
+    box-shadow: 0 0 14px -2px rgb(var(--accent-rgb) / 0.55);
+  }
+
+  .glow {
+    box-shadow:
+      0 0 0 1px rgb(var(--accent-bright-rgb) / 0.25),
+      0 0 24px -4px rgb(var(--accent-rgb) / 0.7),
+      0 0 60px -16px rgb(var(--accent-rgb) / 0.55);
+  }
+
+  .glow-stroke {
+    filter: drop-shadow(0 0 5px rgb(var(--accent-rgb) / 0.75));
+  }
+
+  .glow-stroke-positive {
+    filter: drop-shadow(0 0 5px rgb(var(--positive-rgb) / 0.6));
   }
 }
 
@@ -395,11 +433,185 @@ html:has(.profile-dialog[open]) {
   animation: celebrate-flash 1.6s ease-out forwards;
 }
 
+/* --- Olekumuutused -------------------------------------------------------------------------------
+   Sisenemise algväärtus tuleb @starting-style'ist: element joonistub esimesel renderdusel nullist
+   lõppväärtuseni, hilisemad muutused liiguvad transitioniga praegusest väärtusest edasi. Väärtus on
+   elemendi enda CSS-muutujas, mitte inline transformis (inline võidaks @starting-style'i). */
+
+/* Linnuke joonistub vasakult paremale (DrawnCheck, pathLength 1). Vahe on kriipsust pikem ja algnihe
+   jääb vahe keskele: ümar joone ots ei jäta tühjale teele täppi. */
+.check-draw path {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 260ms cubic-bezier(0.23, 1, 0.32, 1) 40ms;
+}
+
+/* Rõnga kaar tõmbub nullist väärtuseni (ProgressRing). */
+.ring-arc {
+  stroke-dashoffset: var(--ring-offset);
+  transition:
+    stroke-dashoffset 800ms cubic-bezier(0.23, 1, 0.32, 1),
+    stroke 300ms ease;
+}
+
+/* Riba täitub vasakult (Streaks). */
+.bar-fill {
+  transform: scaleX(var(--fill, 0));
+  transition: transform 700ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Tehtud rea toon pühib vasakult sisse ja tõmbub sama teed tagasi (ChecklistRow). */
+.row-fill {
+  transform: scaleX(0);
+  transition: transform 320ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.row-fill[data-on] {
+  transform: scaleX(1);
+}
+
+@starting-style {
+  .check-draw path {
+    stroke-dashoffset: 1.5;
+  }
+
+  .ring-arc {
+    stroke-dashoffset: var(--ring-circ);
+  }
+
+  .bar-fill {
+    transform: scaleX(0);
+  }
+
+  /* Juba tehtuna laaditud rida on kohe toonis, pühkimine käib ainult märkimisel. */
+  .row-fill[data-on] {
+    transform: scaleX(1);
+  }
+}
+
+/* --- Vaatevahetus ---------------------------------------------------------------------------------
+   Vana vaade lahkub kiiresti üles, uue vidinad tõusevad järjest ja nende read tulevad vidina järel
+   ükshaaval. Klass .widget-in on peal ainult sisenemise ajal (page.tsx), nii et hiljem lisatud rida
+   ei oota staggeri viivitust. */
+@keyframes view-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.view-out {
+  animation: view-out 140ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+@keyframes widget-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.widget-in {
+  animation: widget-in 560ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: calc(var(--widget-i, 0) * 70ms);
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.widget-in [data-row] {
+  animation: row-in 420ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: calc(var(--widget-i, 0) * 70ms + 160ms + var(--row-i, 0) * 40ms);
+}
+
+.widget-in li:nth-child(2) { --row-i: 1; }
+.widget-in li:nth-child(3) { --row-i: 2; }
+.widget-in li:nth-child(4) { --row-i: 3; }
+.widget-in li:nth-child(5) { --row-i: 4; }
+.widget-in li:nth-child(6) { --row-i: 5; }
+.widget-in li:nth-child(7) { --row-i: 6; }
+.widget-in li:nth-child(n + 8) { --row-i: 7; }
+
+/* Vidina sisemine vahetus (Calendar Täna / See nädal): ainult väike nihe, seda klõpsatakse tihti. */
+@keyframes tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.animate-tab-in {
+  animation: tab-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+/* --- Elav olek ------------------------------------------------------------------------------------ */
+
+/* Kalendri "praegu" punkt: rõngas laieneb ja kustub. Vähendatud liikumisel jääb punkt paigale. */
+.now-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: rgb(var(--accent-bright-rgb));
+  animation: now-pulse 2.4s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+}
+
+@keyframes now-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+@keyframes line-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.animate-line-draw {
+  transform-origin: left;
+  animation: line-draw 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+/* Põlev leek (Streaks): aeglane hingamine, ainult üks element vaates. */
+@keyframes flame-breathe {
+  from {
+    transform: scale(1) translateY(0);
+  }
+  to {
+    transform: scale(1.07) translateY(-1px);
+  }
+}
+
+.flame-breathe {
+  transform-origin: 50% 80%;
+  animation: flame-breathe 1.8s cubic-bezier(0.77, 0, 0.175, 1) infinite alternate;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* Staggeri viivitus hoiaks sisu muidu nähtamatuna (fill-mode both), kuigi liikumist pole. */
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }

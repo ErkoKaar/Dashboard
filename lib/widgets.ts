@@ -3,6 +3,7 @@ import { TasksWidget } from "@/components/widgets/TasksWidget";
 import { HabitsWidget } from "@/components/widgets/HabitsWidget";
 import { HabitWeekWidget } from "@/components/widgets/HabitWeekWidget";
 import { CalendarWidget } from "@/components/widgets/CalendarWidget";
+import { StreaksWidget } from "@/components/widgets/StreaksWidget";
 import { QuickNotesWidget } from "@/components/widgets/QuickNotesWidget";
 import { TaskManagerWidget } from "@/components/widgets/TaskManagerWidget";
 import { FileSystemWidget } from "@/components/widgets/FileSystemWidget";
@@ -26,6 +27,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
   { id: "tasks", Component: TasksWidget, colSpan: HALF, context: "personal" },
   { id: "habits", Component: HabitsWidget, colSpan: HALF, context: "personal" },
   { id: "calendar", Component: CalendarWidget, colSpan: HALF, context: "personal" },
+  { id: "streaks", Component: StreaksWidget, colSpan: HALF, context: "personal" },
   { id: "habit-week", Component: HabitWeekWidget, colSpan: FULL, context: "habits" },
   { id: "taskmanager", Component: TaskManagerWidget, colSpan: FULL, context: "taskmanager" },
   { id: "quick-notes", Component: QuickNotesWidget, colSpan: FULL, context: "notes" },

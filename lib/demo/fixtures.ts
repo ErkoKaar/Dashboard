@@ -1,4 +1,4 @@
-import { getCurrentMonthDates, getCurrentWeekDates, toDateString, todayDate } from "@/lib/date";
+import { getCurrentMonthDates, getCurrentWeekDates, shiftDate, toDateString, todayDate } from "@/lib/date";
 import type { CalendarEvent } from "@/lib/queries/useCalendarEvents";
 import type { ChessStats, ChessTrendPoint } from "@/lib/queries/useChess";
 import type { ClubScheduleGame } from "@/lib/queries/useEstHoopClub";
@@ -194,6 +194,25 @@ function seedHabits(): { habits: Row[]; logs: Row[] } {
     if (date > today) continue;
     const done = date === today ? [exercise, bed, stretch] : loggable.filter(() => rand() > 0.3);
     for (const h of done) logs.push({ id: id(), habit_id: h.id, date });
+  }
+
+  // Streaksi ajalugu: 60 päeva enne kuu algust, oma juhuarvude jadaga (kuu ja nädala pilt jääb samaks).
+  // Tihedam kui kuu, et rekordil oleks pikk jada.
+  const history = random(23);
+  const rates = new Map<Row, number>([
+    [exercise, 0.94],
+    [reading, 0.85],
+    [bed, 0.95],
+    [stretch, 0.9],
+    [phone, 0.85],
+    [spanish, 0.75],
+  ]);
+  const monthStart = getCurrentMonthDates()[0].date;
+  for (let offset = 60; offset >= 1; offset--) {
+    const date = shiftDate(monthStart, -offset);
+    for (const h of loggable) {
+      if (history() < (rates.get(h) ?? 0)) logs.push({ id: id(), habit_id: h.id, date });
+    }
   }
   return { habits, logs };
 }

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTasksClient } from "@/lib/supabase/tasksClient";
 import type { WeekDay } from "@/lib/date";
 import { groupTodayHabits, HABIT_COLUMNS } from "@/lib/today";
+import { HABIT_STREAKS_KEY } from "@/lib/queries/useHabitStreaks";
 
 // Habits-vaate tabel: aktiivsed habitid veergudena, päevade vahemiku (jooksev nädal või kuu) logid ja
 // päevamärkmed. Märkmed on eraldi päring (tabel supabase/habit_day_notes.sql), et nende viga tabelit
@@ -132,6 +133,7 @@ export function useToggleHabitLog() {
       queryClient.invalidateQueries(filter);
       queryClient.invalidateQueries({ queryKey: ["today-habits"] });
       queryClient.invalidateQueries({ queryKey: ["weekly-habit-stats"] });
+      queryClient.invalidateQueries({ queryKey: HABIT_STREAKS_KEY });
     },
   });
 }

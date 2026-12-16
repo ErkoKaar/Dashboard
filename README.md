@@ -54,7 +54,11 @@ The dashboard is one page with a side menu. Each menu item is a view.
   <tr>
     <td width="50%" valign="top">
       <b>Calendar</b><br>
-      Today's and this week's Google Calendar events. Add one-off or weekly events, or mark an event as a task so it shows up in Today's Tasks. The header counts down to the next event.
+      Today's and this week's Google Calendar events. Add one-off or weekly events, or mark an event as a task so it shows up in Today's Tasks. A line marks the current time and the header counts down to the next event.
+    </td>
+    <td width="50%" valign="top">
+      <b>Streaks</b><br>
+      Consecutive days per habit over the last 400 days. The longest running streak leads with a flame that is lit once today is done and warns while today is still open. Bars fill towards the next milestone (3, 7, 14, 30 days and on), and reaching one sets off a small celebration.
     </td>
   </tr>
 </table>
