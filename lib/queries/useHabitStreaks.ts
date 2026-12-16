@@ -29,6 +29,8 @@ export interface HabitStreak {
   current: number;
   best: number;
   state: StreakState;
+  /** Alamhabititega habiti päev tuleb alamhabitidest; tema enda linnuke streaki ei muuda. */
+  hasChildren: boolean;
   /** Viimane läbitud verstapost (või 0) ja järgmine; järgmine on null pärast viimast. */
   milestone: { from: number; to: number | null };
 }
@@ -42,6 +44,31 @@ function milestoneRange(current: number): HabitStreak["milestone"] {
   const to = STREAK_MILESTONES.find((m) => m > current) ?? null;
   const from = [...STREAK_MILESTONES].reverse().find((m) => m <= current) ?? 0;
   return { from, to };
+}
+
+/**
+ * Tänase linnukese mõju kohe, enne serveri vastust (optimistlik uuendus). Ainult alamhabititeta
+ * habitil; rekord võib tagasi võttes jääda hetkeks liiga suureks, kuni päring selle parandab.
+ */
+export function withStreakToday(
+  streaks: HabitStreak[],
+  habitId: string,
+  done: boolean,
+): HabitStreak[] {
+  return streaks.map((streak) => {
+    if (streak.id !== habitId || streak.hasChildren || done === (streak.state === "lit")) {
+      return streak;
+    }
+    const current = Math.max(0, streak.current + (done ? 1 : -1));
+    const state: StreakState = done ? "lit" : current > 0 ? "at-risk" : "cold";
+    return {
+      ...streak,
+      current,
+      state,
+      best: Math.max(streak.best, current),
+      milestone: milestoneRange(current),
+    };
+  });
 }
 
 /** Praegune ja pikim järjestikune jada. Täna tegemata päev streaki veel ei katkesta. */
@@ -142,6 +169,7 @@ export function useHabitStreaks() {
           id: root.id,
           name: root.name,
           ...streak,
+          hasChildren: root.children.length > 0,
           milestone: milestoneRange(streak.current),
         };
       });

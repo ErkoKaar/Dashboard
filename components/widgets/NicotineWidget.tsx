@@ -1,0 +1,428 @@
+"use client";
+
+import { CSSProperties } from "react";
+import {
+  Activity,
+  Bandage,
+  Brain,
+  CigaretteOff,
+  CloudLightning,
+  Gauge,
+  HeartPulse,
+  MoonStar,
+  TrainFront,
+  Wind,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { CheckToggle } from "@/components/ui/CheckToggle";
+import { ChecklistRow, checklistTextClass } from "@/components/ui/ChecklistRow";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { WidgetTitle } from "@/components/ui/WidgetTitle";
+import { useHabitStreaks, type HabitStreak, type StreakState } from "@/lib/queries/useHabitStreaks";
+import { useToggleHabit } from "@/lib/queries/useTodayHabits";
+import { useCountUp } from "@/lib/useCountUp";
+
+// Habits-vaate plokk nikotiinipatjade mahajätmiseks. Puhtaid päevi loeb TaskManageri habit, mille
+// nimes on "nikotiin" (või "nicotine"): iga linnuke on üks päev ilma padjata. Rongiliin on vanasõna
+// pilt: iga puhas päev viib jaama võrra koju tagasi.
+
+const HABITS_URL = "https://taskzen-phi.vercel.app/tasks/habits";
+const HABIT_NAME = /nikotiin|nicotine/i;
+
+const EYEBROW = "text-[11px] font-medium uppercase tracking-[0.08em] text-muted";
+
+const PROVERB: { text: string; tone?: string }[] = [
+  { text: "„Kui istud valel rongil," },
+  { text: "astu maha esimeses peatuses.", tone: "text-positive" },
+  { text: "Mida kauem sõidad, seda pikem ja kallim on tagasisõit.“" },
+];
+const PROVERB_TEXT = PROVERB.map((part) => part.text).join(" ");
+const PROVERB_WORDS = PROVERB.flatMap(({ text, tone }) =>
+  text.split(" ").map((word) => ({ word, tone })),
+);
+
+interface Station {
+  day: number;
+  label: string;
+  gain: string;
+}
+
+// Ajad on tüüpilised, mitte garanteeritud; tekst ütleb seda ise ("tavaliselt"), kus vahe on suur.
+const STATIONS: Station[] = [
+  { day: 1, label: "1 p", gain: "Esimene päev ilma uue doosita: pulss ja vererõhk rahunevad." },
+  {
+    day: 3,
+    label: "3 p",
+    gain: "Nikotiin on kehast väljas ja võõrutuse raskeim osa on tavaliselt läbi.",
+  },
+  { day: 7, label: "7 p", gain: "Isud tulevad harvem ja lähevad mõne minutiga üle." },
+  { day: 14, label: "14 p", gain: "Uni läheb sügavamaks ja keskendumine tuleb tagasi." },
+  { day: 30, label: "30 p", gain: "Ärevus ja närvilisus taanduvad, igemed saavad paraneda." },
+  { day: 90, label: "Kodu", gain: "Kodus. Päev ei käi enam padjast padjani." },
+];
+
+const STOPS: { day: number; label: string }[] = [{ day: 0, label: "Maha" }, ...STATIONS];
+
+/** Rongi koht liinil (0–1). Jaamad on võrdsete vahedega, nende vahel liigub rong päevade järgi. */
+function trackProgress(days: number): number {
+  const last = STOPS.length - 1;
+  if (days >= STOPS[last].day) return 1;
+  const next = STOPS.findIndex((stop) => stop.day > days);
+  const previous = STOPS[next - 1].day;
+  return (next - 1 + (days - previous) / (STOPS[next].day - previous)) / last;
+}
+
+interface Harm {
+  title: string;
+  Icon: LucideIcon;
+  /** Ikooni oma liikumine (globals.css), nt kiire süda. */
+  motion?: string;
+  cost: string;
+  gain: string;
+}
+
+const HARMS: Harm[] = [
+  {
+    title: "Halb hingeõhk",
+    Icon: Wind,
+    cost: "Padi kuivatab suu ja ärritab limaskesta. Lõhn tuleb kaasa igasse vestlusse.",
+    gain: "suu niiskus ja hingeõhk taastuvad mõne päevaga.",
+  },
+  {
+    title: "Kiirem südametöö",
+    Icon: HeartPulse,
+    motion: "heart-race",
+    cost: "Pulss tõuseb juba esimestel minutitel ja süda teeb ka istudes rohkem tööd.",
+    gain: "puhkepulss langeb tagasi oma tasemele.",
+  },
+  {
+    title: "Kehvem koormustaluvus",
+    Icon: Activity,
+    cost: "Veresooned tõmbuvad kokku: trennis väsid varem ja taastud aeglasemalt.",
+    gain: "trenn tundub kergem.",
+  },
+  {
+    title: "Keskendumisraskused",
+    Icon: Brain,
+    cost: "Fookus kestab järgmise padjani. Siis võtab isu tähelepanu üle.",
+    gain: "keskendumine stabiliseerub paari nädalaga.",
+  },
+  {
+    title: "Uni ja unegraafik",
+    Icon: MoonStar,
+    cost: "Nikotiin on stimulant: uinumine venib, uni jääb pinnapealseks ja graafik nihkub.",
+    gain: "uni süveneb, tavaliselt 2–4 nädalaga.",
+  },
+  {
+    title: "Ärevus",
+    Icon: CloudLightning,
+    cost: "Padi ei võta ärevust ära. See leevendab ainult eelmise padja võõrutust, mis ärevuse tekitas.",
+    gain: "ärevus väheneb, kui võõrutus on läbi.",
+  },
+  {
+    title: "Närvilisus",
+    Icon: Zap,
+    cost: "Paari tunni tagant algab võõrutus ja sellega ärrituvus.",
+    gain: "närvid rahunevad, kui keha enam doosi ei oota.",
+  },
+  {
+    title: "Igemepõletik",
+    Icon: Bandage,
+    cost: "Padi ärritab iget iga päev samas kohas: põletik ja igeme taandumine.",
+    gain: "ärritus paraneb nädalatega.",
+  },
+  {
+    title: "Kõrge vererõhk",
+    Icon: Gauge,
+    cost: "Iga padi tõstab vererõhku uuesti, päevast päeva.",
+    gain: "vererõhk ei saa enam iga päev uusi tõuke.",
+  },
+];
+
+const STATUS: Record<StreakState, string> = {
+  lit: "Täna puhas. Rong liigub koju poole.",
+  "at-risk": "Eilne päev oli puhas. Märgi tänane, kui jätsid padja võtmata.",
+  cold: "Astu maha esimeses peatuses: iga puhas päev viib jaama võrra koju.",
+};
+
+const ROW_HINT: Record<StreakState, string> = {
+  lit: "Tänane jaam on käes.",
+  "at-risk": "Märgi enne südaööd, muidu katkeb jada.",
+  cold: "Esimene linnuke alustab tagasisõitu.",
+};
+
+function Counter({ streak }: { streak: HabitStreak }) {
+  const toggle = useToggleHabit();
+  const count = Math.round(useCountUp(streak.current, 900));
+  const { current, state } = streak;
+  const done = state === "lit";
+
+  return (
+    <div className="flex h-full flex-col">
+      <p className="flex items-baseline gap-3">
+        <span className="sr-only">{current} päeva ilma nikotiinipadjata</span>
+        <span
+          className={`font-display text-7xl font-semibold leading-[0.85] tracking-[-0.04em] tabular-nums transition-colors duration-500 sm:text-8xl ${
+            state === "cold" ? "text-muted/50" : "text-foreground"
+          }`}
+          aria-hidden
+        >
+          {count}
+        </span>
+        <span className="text-sm text-muted" aria-hidden>
+          {current === 1 ? "päev ilma padjata" : "päeva ilma padjata"}
+        </span>
+      </p>
+      <p
+        className={`mt-4 text-sm ${state === "at-risk" ? "font-medium text-warning" : "text-foreground/80"}`}
+      >
+        {STATUS[state]}
+      </p>
+
+      <div className="mt-5 lg:mt-auto lg:pt-5">
+        {streak.hasChildren ? (
+          <p className="text-xs text-muted">
+            „{streak.name}“ päev tuleb alamhabitidest: märgi need Habits-tabelis.
+          </p>
+        ) : (
+          <ChecklistRow
+            done={done}
+            leading={
+              <CheckToggle
+                checked={done}
+                onChange={() => toggle.mutate({ habitId: streak.id, done: !done })}
+                aria-label="Täna ei võtnud padja"
+              />
+            }
+          >
+            <span className={checklistTextClass(done)}>Täna ei võtnud padja</span>
+            <span className="block text-xs text-muted">{ROW_HINT[state]}</span>
+          </ChecklistRow>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MissingHabit() {
+  return (
+    <div>
+      <p className="font-display text-7xl font-semibold leading-[0.85] tracking-[-0.04em] text-muted/40 sm:text-8xl">
+        0
+      </p>
+      <p className="mt-4 text-sm text-foreground/80">
+        Lisa TaskManageris habit nimega „Nikotiinivaba“. Siis on iga linnuke üks puhas päev ja rong
+        hakkab koju sõitma.
+      </p>
+      <a
+        href={HABITS_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-3 inline-flex text-sm font-medium text-accent transition-colors duration-200 hover:text-accent-bright"
+      >
+        Ava habitid
+      </a>
+    </div>
+  );
+}
+
+function Proverb() {
+  return (
+    <figure>
+      <blockquote className="text-balance font-display text-2xl font-medium leading-[1.15] tracking-[-0.02em] text-foreground sm:text-[2rem]">
+        <span className="sr-only">{PROVERB_TEXT}</span>
+        <span aria-hidden>
+          {PROVERB_WORDS.map(({ word, tone }, i) => (
+            <span key={i}>
+              {i > 0 && " "}
+              <span
+                className={`proverb-word inline-block ${tone ?? ""}`}
+                style={{ "--w": i } as CSSProperties}
+              >
+                {word}
+              </span>
+            </span>
+          ))}
+        </span>
+      </blockquote>
+      <figcaption className="mt-2 text-xs text-muted">Vanasõna</figcaption>
+    </figure>
+  );
+}
+
+function TrainLine({ days, moving }: { days: number; moving: boolean }) {
+  const progress = trackProgress(days);
+  const next = STATIONS.find((station) => station.day > days) ?? null;
+  const last = STOPS.length - 1;
+
+  return (
+    <div className="mt-8">
+      <p className="sr-only">
+        {next
+          ? `Järgmine jaam ${next.day} päeva, veel ${next.day - days}: ${next.gain}`
+          : "Kõik jaamad läbitud."}
+      </p>
+      <div className="relative h-10" aria-hidden>
+        <span className="rail-ties absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2" />
+        <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-white/[0.08]" />
+        <span
+          className="track-fill absolute inset-x-0 top-1/2 -mt-px h-0.5 origin-left rounded-full bg-gradient-to-r from-accent to-positive"
+          style={{ "--fill": progress } as CSSProperties}
+        />
+        {STOPS.map((stop, i) => {
+          const passed = days >= stop.day;
+          const isNext = next?.day === stop.day;
+          return (
+            <span
+              key={stop.day}
+              className="absolute top-1/2"
+              style={{ left: `${(i / last) * 100}%` }}
+            >
+              <span
+                className={`station absolute left-0 top-0 block h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${
+                  passed
+                    ? "scale-100 border-positive bg-positive"
+                    : isNext
+                      ? "scale-100 border-positive/70 bg-background"
+                      : "scale-75 border-white/20 bg-background"
+                }`}
+              >
+                {isNext && (
+                  <span className="station-ping absolute -inset-1 rounded-full border border-positive/60" />
+                )}
+              </span>
+            </span>
+          );
+        })}
+        <span
+          className="train-move pointer-events-none absolute inset-0"
+          style={{ "--progress": progress } as CSSProperties}
+        >
+          <span className="absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2">
+            <span
+              className={`flex h-7 items-center rounded-full bg-foreground px-2 text-background shadow-[0_6px_18px_-6px_rgb(var(--positive-rgb)/0.7)] ${
+                moving ? "train-bob" : ""
+              }`}
+            >
+              <TrainFront className="h-3.5 w-3.5" />
+            </span>
+          </span>
+        </span>
+      </div>
+
+      <div className="relative h-4" aria-hidden>
+        {STOPS.map((stop, i) => {
+          const edge = i === 0 ? "translate-x-0" : i === last ? "-translate-x-full" : "-translate-x-1/2";
+          const tone =
+            next?.day === stop.day
+              ? "text-foreground"
+              : days >= stop.day
+                ? "text-positive"
+                : "text-muted/70";
+          return (
+            <span
+              key={stop.day}
+              className={`absolute top-0 whitespace-nowrap font-mono text-[10px] transition-colors duration-300 ${edge} ${tone}`}
+              style={{ left: `${(i / last) * 100}%` }}
+            >
+              {stop.label}
+            </span>
+          );
+        })}
+      </div>
+
+      {/* Kitsal ekraanil: silt ja "veel N p" üleval, tekst täislaiuses all; laiemal ühes reas. */}
+      <div
+        className="mt-5 flex flex-wrap items-start gap-x-3 gap-y-1.5 rounded-xl bg-white/[0.03] px-3.5 py-3 ring-1 ring-inset ring-white/[0.06]"
+        aria-hidden
+      >
+        <span className="mt-px shrink-0 font-mono text-xs text-positive">
+          {next ? `Järgmine jaam · ${next.day} p` : "Kodus"}
+        </span>
+        <p className="order-last w-full text-sm leading-snug text-foreground/85 sm:order-none sm:w-auto sm:min-w-0 sm:flex-1">
+          {next ? next.gain : "Iga päev siit edasi hoiab sind kodus."}
+        </p>
+        {next && (
+          <span className="ml-auto mt-px shrink-0 font-mono text-xs text-muted sm:ml-0">
+            veel {next.day - days} p
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function HarmCard({ harm, index }: { harm: Harm; index: number }) {
+  const { Icon } = harm;
+  return (
+    // Fookuseeritav, et puuteekraanil (hoverit pole) avaks puudutus "Kui lõpetad" poole.
+    <li
+      tabIndex={0}
+      className="harm-card relative overflow-hidden rounded-2xl bg-white/[0.025] p-4 outline-none ring-1 ring-inset ring-white/[0.06] focus-visible:ring-accent/60"
+      style={{ "--i": index } as CSSProperties}
+    >
+      <div className="flex items-center gap-3">
+        <span className="harm-icon grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-destructive/[0.09] text-destructive ring-1 ring-inset ring-destructive/20">
+          <Icon className={`h-[18px] w-[18px] ${harm.motion ?? ""}`} aria-hidden />
+        </span>
+        <h4 className="text-sm font-semibold text-foreground">{harm.title}</h4>
+      </div>
+      <div className="mt-3 grid text-[13px] leading-snug">
+        <p className="harm-cost text-muted [grid-area:1/1]">{harm.cost}</p>
+        <p className="harm-gain text-positive [grid-area:1/1]">
+          <span className="font-semibold">Kui lõpetad:</span> {harm.gain}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+export function NicotineWidget() {
+  const { data, isLoading, error } = useHabitStreaks();
+  const streak = data?.find((s) => HABIT_NAME.test(s.name));
+
+  return (
+    <Card>
+      <div className="mb-6 flex shrink-0 items-center justify-between">
+        <WidgetTitle icon={CigaretteOff} href={HABITS_URL}>
+          Nikotiinivaba
+        </WidgetTitle>
+        {streak && streak.best > 0 && (
+          <span className="font-mono text-xs text-muted">rekord {streak.best} p</span>
+        )}
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-12 lg:gap-10">
+        <section className="lg:col-span-4">
+          {isLoading ? (
+            <Skeleton className="h-44 w-full" />
+          ) : error ? (
+            <p className="text-sm text-destructive">Puhaste päevade laadimine ebaõnnestus.</p>
+          ) : streak ? (
+            <Counter streak={streak} />
+          ) : (
+            <MissingHabit />
+          )}
+        </section>
+        <section className="lg:col-span-8">
+          <Proverb />
+          <TrainLine days={streak?.current ?? 0} moving={streak?.state === "lit"} />
+        </section>
+      </div>
+
+      <div className="mt-8 border-t border-white/[0.06] pt-6">
+        <h3 className={EYEBROW}>Mida iga padi sulle maksab</h3>
+        <ul className="mt-4 grid gap-2.5 sm:grid-cols-3">
+          {HARMS.map((harm, i) => (
+            <HarmCard key={harm.title} harm={harm} index={i} />
+          ))}
+        </ul>
+        <p className="mt-3 text-[11px] text-muted/80">
+          Hiirega üle või puudutusega näed, mida tagasi saad. Ajad on tüüpilised, mitte lubadus.
+        </p>
+      </div>
+    </Card>
+  );
+}

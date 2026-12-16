@@ -1,7 +1,9 @@
 import { ComponentType } from "react";
+import { IS_DEMO } from "@/lib/demo/mode";
 import { TasksWidget } from "@/components/widgets/TasksWidget";
 import { HabitsWidget } from "@/components/widgets/HabitsWidget";
 import { HabitWeekWidget } from "@/components/widgets/HabitWeekWidget";
+import { NicotineWidget } from "@/components/widgets/NicotineWidget";
 import { CalendarWidget } from "@/components/widgets/CalendarWidget";
 import { StreaksWidget } from "@/components/widgets/StreaksWidget";
 import { QuickNotesWidget } from "@/components/widgets/QuickNotesWidget";
@@ -28,6 +30,8 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
   { id: "habits", Component: HabitsWidget, colSpan: HALF, context: "personal" },
   { id: "calendar", Component: CalendarWidget, colSpan: HALF, context: "personal" },
   { id: "streaks", Component: StreaksWidget, colSpan: HALF, context: "personal" },
+  // Isiklik plokk: avalikus demos ja README piltidel seda ei näidata.
+  ...(IS_DEMO ? [] : [{ id: "nicotine", Component: NicotineWidget, colSpan: FULL, context: "habits" } as const]),
   { id: "habit-week", Component: HabitWeekWidget, colSpan: FULL, context: "habits" },
   { id: "taskmanager", Component: TaskManagerWidget, colSpan: FULL, context: "taskmanager" },
   { id: "quick-notes", Component: QuickNotesWidget, colSpan: FULL, context: "notes" },

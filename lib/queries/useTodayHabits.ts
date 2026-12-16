@@ -3,7 +3,11 @@ import { getTasksClient } from "@/lib/supabase/tasksClient";
 import { todayDate } from "@/lib/date";
 import { groupTodayHabits, HABIT_COLUMNS, type TodayHabit } from "@/lib/today";
 import { WEEK_HABITS_KEY } from "@/lib/queries/useWeekHabits";
-import { HABIT_STREAKS_KEY } from "@/lib/queries/useHabitStreaks";
+import {
+  HABIT_STREAKS_KEY,
+  withStreakToday,
+  type HabitStreak,
+} from "@/lib/queries/useHabitStreaks";
 
 export type { TodayHabit };
 
@@ -60,18 +64,29 @@ export function useToggleHabit() {
 
       if (error) throw error;
     },
-    // Linnuke ilmub klõpsu hetkel, server ainult kinnitab.
+    // Linnuke ja streak muutuvad klõpsu hetkel, server ainult kinnitab.
     onMutate: async ({ habitId, done }) => {
-      await queryClient.cancelQueries({ queryKey: TODAY_HABITS_KEY });
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: TODAY_HABITS_KEY }),
+        queryClient.cancelQueries({ queryKey: HABIT_STREAKS_KEY }),
+      ]);
       queryClient.setQueryData<TodayHabit[]>(
         TODAY_HABITS_KEY,
         (habits) => habits && withHabitDone(habits, habitId, done),
+      );
+      queryClient.setQueriesData<HabitStreak[]>(
+        { queryKey: HABIT_STREAKS_KEY },
+        (streaks) => streaks && withStreakToday(streaks, habitId, done),
       );
     },
     onError: (_error, { habitId, done }) => {
       queryClient.setQueryData<TodayHabit[]>(
         TODAY_HABITS_KEY,
         (habits) => habits && withHabitDone(habits, habitId, !done),
+      );
+      queryClient.setQueriesData<HabitStreak[]>(
+        { queryKey: HABIT_STREAKS_KEY },
+        (streaks) => streaks && withStreakToday(streaks, habitId, !done),
       );
     },
     onSettled: () => {
