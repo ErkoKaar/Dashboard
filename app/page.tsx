@@ -2,7 +2,7 @@
 
 import { CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { FolderTree, ListChecks, LogOut, Repeat, StickyNote, User } from "lucide-react";
+import { FolderTree, Gift, ListChecks, LogOut, Repeat, StickyNote, User } from "lucide-react";
 import { ClockWidget } from "@/components/widgets/ClockWidget";
 import { WeatherWidget } from "@/components/widgets/WeatherWidget";
 import { LoginForm } from "@/components/auth/LoginForm";
@@ -24,6 +24,7 @@ const VIEWS: SideMenuItem<DashboardContext>[] = [
   { id: "taskmanager", label: "Taskmanager", icon: ListChecks },
   { id: "notes", label: "Quick Notes", icon: StickyNote },
   { id: "files", label: "File system", icon: FolderTree },
+  { id: "wishlist", label: "Wishlist", icon: Gift },
 ];
 const LEAGUES: SideMenuItem<DashboardContext>[] = [
   { id: "delfi", label: "Delfi korvpall", logo: "/leagues/delfi-sport.png" },

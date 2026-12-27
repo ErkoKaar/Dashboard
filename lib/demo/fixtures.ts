@@ -309,7 +309,35 @@ function seedFinance(): Tables {
     ],
     incomes: [entry(2650, "Salary", "salary", 5), entry(480, "Landing page for a café", "freelance", 17)],
     bank_connections: [{ id: id(), user_id: DEMO_USER_ID, balance: 4820.35 }],
+    // FinanceTrackeri tabel: Dashboardi Wishlist loeb ja kirjutab sama.
+    wishlist_items: seedWishlist(),
   };
+}
+
+const WISHLIST: [name: string, url: string | null, price: number | null][] = [
+  ["Noise-cancelling headphones", "https://www.photopoint.ee/", 279],
+  ["Running watch", "https://www.sportland.ee/", 349.99],
+  ["E-reader", null, 149],
+  ["Pour-over coffee set", "https://www.amazon.de/", 42.5],
+  ["Trail running shoes", "https://www.rademar.ee/", null],
+  ["Japanese chef's knife", null, 89.9],
+  ["Mechanical keyboard", "https://www.keychron.com/", 119],
+  ["Weekend in Riga", null, 220],
+  ["Board game for game night", "https://www.lauamang.ee/", 54.9],
+  ["Film camera", "https://www.okidoki.ee/", null],
+];
+
+function seedWishlist(): Row[] {
+  return WISHLIST.map(([name, url, price], i) => ({
+    id: id(),
+    user_id: DEMO_USER_ID,
+    name,
+    url,
+    price,
+    bought_at: null,
+    // Uuemad eespool (useWishlist järjestab created_at järgi).
+    created_at: new Date(Date.now() - (i + 1) * 86_400_000).toISOString(),
+  }));
 }
 
 type Tables = Record<string, Row[]>;

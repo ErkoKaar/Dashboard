@@ -32,7 +32,7 @@
 </p>
 
 > [!NOTE]
-> The demo needs no login. Tasks, habits, projects, calendar, notes and files are made-up sample data that lives in your browser: change anything you like, a reload brings the demo back. The NBA, EuroLeague, Est-Lat and Europe Cup views, Delfi news and the weather are live.
+> The demo needs no login. Tasks, habits, projects, calendar, notes, files and wishes are made-up sample data that lives in your browser: change anything you like, a reload brings the demo back. The NBA, EuroLeague, Est-Lat and Europe Cup views, Delfi news and the weather are live.
 
 ## What's inside
 
@@ -71,12 +71,16 @@ The header has a clock, the weather in Tallinn and an animated WebGL sky that ch
 - **Taskmanager**: every open task in one list, from today's tasks and all projects. The list has four headings: "Täna" (today), "See nädal" (this week), "Järgmine nädal" (next week) and "Kunagi tulevikus" (someday). A due date puts a task under its heading and lifts it as the date gets closer; undated tasks stay where you drag them. On Monday next week's tasks move to this week, and only today and this week count in the score. A column beside the list holds a free-form list of ongoing projects, with a "Tuleviku projektid" (future projects) heading for the ones that wait, and the finished tasks. New tasks go to the Business project, under the heading picked on the new-task row. Filter by date, drag to reorder, set due dates and criticality.
 - **Quick Notes**: a single rich-text scratchpad (Tiptap) with headings and bullet or numbered lists that saves as you type.
 - **File system**: folders and rich-text files in a tree. Drag to move and reorder. **Open document** shows a file as a page at its own address (`/doc/<id>`), like a word processor; edits in either window reach the other.
+- **Wishlist**: things to buy someday, as a plain list. It is the same list as FinanceTracker's Wishlist, so a wish added or changed in either app shows up in the other. A wish has a name and, if you like, a shop link and a price; click any of them to change it in place. The header adds up the prices. The cross on a row asks what happened: **Ostetud** (bought) adds the price as an expense in the chosen FinanceTracker category and moves the wish to FinanceTracker's "Bought" list, **Eemalda** (remove) deletes it. A wish needs a price before it can be marked bought.
 - **Delfi korvpall**: the latest basketball news from [sport.delfi.ee](https://sport.delfi.ee).
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/taskmanager.png" alt="Taskmanager: open tasks under today, this week, next week and someday headings, ongoing and future projects and finished tasks in a column beside them"></td>
     <td width="50%"><img src="docs/screenshots/files.png" alt="File system: folder tree with a note open in the editor"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/wishlist.png" alt="Wishlist: a list of wishes with shop links, prices and a running total"></td>
   </tr>
 </table>
 
@@ -201,7 +205,7 @@ flowchart LR
    | `CRON_SECRET` | Server only: lets Vercel's cron call the [league cache refresh](#deployment) |
    | `NEXT_PUBLIC_DEMO_MODE` | `1` runs the demo with sample data and no keys |
 
-3. The tables come from the TaskZen and FinanceTracker projects. The dashboard's own additions are in [`supabase/`](supabase): run them in the TaskManager project's SQL Editor.
+3. The tables come from the TaskZen and FinanceTracker projects. The dashboard's own additions are in [`supabase/`](supabase): run them in the TaskManager project's SQL Editor. The Wishlist view uses FinanceTracker's `wishlist_items` table: run FinanceTracker's current `supabase/schema.sql` in the FinanceTracker project so wishes without a price are allowed.
 
 4. Start the dev server and open [localhost:3100](http://localhost:3100):
 

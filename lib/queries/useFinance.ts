@@ -11,7 +11,8 @@ export function useFinanceCategories() {
   return useQuery({
     queryKey: ["finance-categories"],
     queryFn: async (): Promise<FinanceCategory[]> => {
-      const { data, error } = await getFinanceClient().from("categories").select("id, name");
+      // Sama järjekord mis FinanceTrackeris: esimene on vaikimisi valik.
+      const { data, error } = await getFinanceClient().from("categories").select("id, name").order("created_at");
       if (error) throw error;
       return data ?? [];
     },
