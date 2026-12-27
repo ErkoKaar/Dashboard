@@ -8,9 +8,11 @@ import { WeatherWidget } from "@/components/widgets/WeatherWidget";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { Button } from "@/components/ui/Button";
 import { SideMenu, SideMenuItem } from "@/components/ui/SideMenu";
-import { TopNav } from "@/components/ui/TopNav";
+import { NavBadge, TopNav } from "@/components/ui/TopNav";
 import { useAuth } from "@/providers/AuthProvider";
 import { useCalendarEvents } from "@/lib/queries/useCalendarEvents";
+import { useTodayTasks } from "@/lib/queries/useTodayTasks";
+import { useTodayHabits } from "@/lib/queries/useTodayHabits";
 import { DashboardContext, WIDGET_REGISTRY } from "@/lib/widgets";
 import { getGreeting } from "@/lib/date";
 import { IS_DEMO } from "@/lib/demo/mode";
@@ -132,6 +134,32 @@ function formatCountdown(target: Date, now: Date): string {
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
 }
 
+// Riba numbrid tulevad samadest päringutest mis Personal ja Habits vidinatel (sama võti, üks päring).
+// Eraldi komponent, sest see renderdub alles sisselogituna: päringud ei jookse enne sessiooni.
+function DesktopNav({ active, onSelect }: { active: DashboardContext; onSelect: (id: DashboardContext) => void }) {
+  const { data: tasks } = useTodayTasks();
+  const { data: habits } = useTodayHabits();
+  const badges: Partial<Record<DashboardContext, NavBadge>> = {};
+
+  if (tasks && tasks.length > 0) {
+    const left = tasks.filter((t) => !t.done).length;
+    badges.personal =
+      left === 0
+        ? { text: "✓", label: "kõik tänased taskid tehtud", complete: true }
+        : { text: String(left), label: `${left} taski täna tegemata` };
+  }
+  if (habits && habits.length > 0) {
+    const done = habits.filter((h) => h.done).length;
+    badges.habits = {
+      text: `${done}/${habits.length}`,
+      label: `${done}/${habits.length} harjumust täna tehtud`,
+      complete: done === habits.length,
+    };
+  }
+
+  return <TopNav views={VIEWS} leagues={LEAGUES} active={active} onSelect={onSelect} badges={badges} />;
+}
+
 export default function DashboardPage() {
   const { taskSession, financeSession, loading, signOut } = useAuth();
   const { data: calendarEvents } = useCalendarEvents();
@@ -198,7 +226,7 @@ export default function DashboardPage() {
     <main className="mx-auto max-w-[1600px] px-4 pb-16 pt-4 md:px-8 md:pt-8">
       <header className="mb-10 sm:mb-14">
         {/* Telefonis: külgmenüü + väljalogimine esimesel real, aeg/ilm teisel.
-            Alates md: vaadete riba omal real, aeg/ilm ja väljalogimine all; alates xl kõik ühel real. */}
+            Alates md: vaadete riba omal real, aeg/ilm ja väljalogimine all; alates 1400 px kõik ühel real. */}
         <div className="flex flex-wrap items-center gap-3">
           <SideMenu
             items={CONTEXTS}
@@ -206,12 +234,12 @@ export default function DashboardPage() {
             onSelect={selectContext}
             triggerClassName="md:hidden"
           />
-          <div className="hidden md:block md:basis-full xl:basis-auto">
-            <TopNav views={VIEWS} leagues={LEAGUES} active={navContext} onSelect={selectContext} />
+          <div className="hidden md:block md:basis-full min-[1400px]:basis-auto">
+            <DesktopNav active={navContext} onSelect={selectContext} />
           </div>
 
           {/* Lapsed on relative, et jääda .liquid-glass hägu-pseudoelemendi kohale. */}
-          <div className="order-last w-full sm:order-none sm:ml-auto sm:w-auto md:ml-0 xl:ml-auto">
+          <div className="order-last w-full sm:order-none sm:ml-auto sm:w-auto md:ml-0 min-[1400px]:ml-auto">
             <div className="liquid-glass inline-flex h-10 items-center divide-x divide-white/15 rounded-full px-1 text-sm [&>*]:relative [&>*]:px-3">
               <ClockWidget />
               <p className="text-muted">{today}</p>
@@ -223,13 +251,13 @@ export default function DashboardPage() {
             // Demos väljalogimist pole; nupu kohal on viide koodile.
             <a
               href="https://github.com/ErkoKaar/Dashboard"
-              className="ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm font-medium text-muted transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.08] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:ml-0 md:ml-auto xl:ml-0"
+              className="ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm font-medium text-muted transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.08] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:ml-0 md:ml-auto min-[1400px]:ml-0"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
               Demo · GitHub
             </a>
           ) : (
-            <Button variant="ghost" onClick={() => signOut()} className="ml-auto h-10 shrink-0 !rounded-full sm:ml-0 md:ml-auto xl:ml-0">
+            <Button variant="ghost" onClick={() => signOut()} className="ml-auto h-10 shrink-0 !rounded-full sm:ml-0 md:ml-auto min-[1400px]:ml-0">
               <LogOut className="h-4 w-4" aria-hidden />
               Logi välja
             </Button>
