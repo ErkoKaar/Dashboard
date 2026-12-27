@@ -2,7 +2,7 @@
 
 import { CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { FolderTree, Gift, ListChecks, LogOut, Repeat, StickyNote, User } from "lucide-react";
+import { FolderTree, Gift, ListChecks, LogOut, Repeat, StickyNote, Target, User } from "lucide-react";
 import { ClockWidget } from "@/components/widgets/ClockWidget";
 import { WeatherWidget } from "@/components/widgets/WeatherWidget";
 import { LoginForm } from "@/components/auth/LoginForm";
@@ -25,6 +25,7 @@ const VIEWS: SideMenuItem<DashboardContext>[] = [
   { id: "notes", label: "Quick Notes", icon: StickyNote },
   { id: "files", label: "File system", icon: FolderTree },
   { id: "wishlist", label: "Wishlist", icon: Gift },
+  { id: "goals", label: "Goals", icon: Target },
 ];
 const LEAGUES: SideMenuItem<DashboardContext>[] = [
   { id: "delfi", label: "Delfi korvpall", logo: "/leagues/delfi-sport.png" },
@@ -227,7 +228,8 @@ export default function DashboardPage() {
     <main className="mx-auto max-w-[1600px] px-4 pb-16 pt-4 md:px-8 md:pt-8">
       <header className="mb-10 sm:mb-14">
         {/* Telefonis: külgmenüü + väljalogimine esimesel real, aeg/ilm teisel.
-            Alates md: vaadete riba omal real, aeg/ilm ja väljalogimine all; alates 1440 px kõik ühel real (kuni 1535 px ilma kirjelduseta). */}
+            Alates md: vaadete riba omal real, aeg/ilm ja väljalogimine all; alates 1440 px kõik ühel real (kuni 1535 px ilma
+            kirjelduseta ja väljalogimine ainult ikoonina, muidu ei mahu). */}
         <div className="flex flex-wrap items-center gap-3">
           <SideMenu
             items={CONTEXTS}
@@ -255,12 +257,19 @@ export default function DashboardPage() {
               className="ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm font-medium text-muted transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.08] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:ml-0 md:ml-auto min-[1440px]:ml-0"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
-              Demo · GitHub
+              <span>
+                Demo<span className="min-[1440px]:max-[1535px]:sr-only"> · GitHub</span>
+              </span>
             </a>
           ) : (
-            <Button variant="ghost" onClick={() => signOut()} className="ml-auto h-10 shrink-0 !rounded-full sm:ml-0 md:ml-auto min-[1440px]:ml-0">
+            <Button
+              variant="ghost"
+              onClick={() => signOut()}
+              title="Logi välja"
+              className="ml-auto h-10 shrink-0 !rounded-full sm:ml-0 md:ml-auto min-[1440px]:ml-0 min-[1440px]:max-[1535px]:w-10 min-[1440px]:max-[1535px]:px-0"
+            >
               <LogOut className="h-4 w-4" aria-hidden />
-              Logi välja
+              <span className="min-[1440px]:max-[1535px]:sr-only">Logi välja</span>
             </Button>
           )}
         </div>

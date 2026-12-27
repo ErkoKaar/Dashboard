@@ -327,9 +327,12 @@ const WISHLIST: [name: string, url: string | null, price: number | null][] = [
   ["Film camera", "https://www.okidoki.ee/", null],
 ];
 
+/** Goals-vaate demo eesmärk viitab sellele soovile, seega kindla id-ga (soovid on teises projektis). */
+const RUNNING_WATCH_ID = "id-running-watch";
+
 function seedWishlist(): Row[] {
   return WISHLIST.map(([name, url, price], i) => ({
-    id: id(),
+    id: name === "Running watch" ? RUNNING_WATCH_ID : id(),
     user_id: DEMO_USER_ID,
     name,
     url,
@@ -338,6 +341,80 @@ function seedWishlist(): Row[] {
     // Uuemad eespool (useWishlist järjestab created_at järgi).
     created_at: new Date(Date.now() - (i + 1) * 86_400_000).toISOString(),
   }));
+}
+
+/** Eesmärgid päris demoallikatega, nii et graafik näitab eri seise: ees, maas, graafikus, tähtajatu. */
+function seedGoals(habits: Row[], projects: Row[]): Row[] {
+  const habitId = (name: string) => habits.find((h) => h.name === name)?.id ?? null;
+  const projectId = (title: string) => projects.find((p) => p.title === title)?.id ?? null;
+  const monthStart = getCurrentMonthDates()[0].date;
+  const goal = (title: string, area: string, kind: string, target: number, extra: Row = {}): Row => ({
+    id: id(),
+    user_id: DEMO_USER_ID,
+    title,
+    area,
+    kind,
+    source_id: null,
+    target,
+    progress: 0,
+    start_value: 0,
+    start_date: dayOffset(-30),
+    deadline: null,
+    created_at: new Date().toISOString(),
+    ...extra,
+  });
+  // Harjumuste logid on jooksva kuu ja 60 päeva enne seda (seedHabits), sellepärast kuu algusest arvutatud.
+  return [
+    goal("Exercise 100 times", "health", "habit", 100, {
+      source_id: habitId("Exercise"),
+      start_date: shiftDate(monthStart, -60),
+      deadline: shiftDate(monthStart, 60),
+    }),
+    goal("Run 300 km", "health", "manual", 300, {
+      progress: 214,
+      start_date: dayOffset(-80),
+      deadline: dayOffset(45),
+    }),
+    goal("Savings cushion", "money", "savings", 6000, {
+      start_value: 3900,
+      start_date: dayOffset(-90),
+      deadline: dayOffset(60),
+    }),
+    goal("Buy a running watch", "money", "wish", 1, { source_id: RUNNING_WATCH_ID, deadline: dayOffset(20) }),
+    goal("Ship the portfolio redesign", "work", "project", 100, {
+      source_id: projectId("Portfolio redesign"),
+      start_date: dayOffset(-12),
+      deadline: dayOffset(18),
+    }),
+    goal("Land 3 new clients", "work", "manual", 3, {
+      progress: 2,
+      start_date: dayOffset(-60),
+      deadline: dayOffset(30),
+    }),
+    goal("Read 12 books", "personal", "manual", 12, {
+      progress: 8,
+      start_date: dayOffset(-240),
+      deadline: dayOffset(125),
+    }),
+    goal("Practice Spanish 60 times", "personal", "habit", 60, {
+      source_id: habitId("Practice Spanish"),
+      start_date: shiftDate(monthStart, -30),
+      deadline: shiftDate(monthStart, 60),
+    }),
+    goal("Learn to bake sourdough", "personal", "manual", 1),
+    // Saavutatud
+    goal("Read on 30 days", "personal", "habit", 30, {
+      source_id: habitId("Read 20 pages"),
+      start_date: shiftDate(monthStart, -60),
+      deadline: shiftDate(monthStart, -10),
+    }),
+    goal("Emergency fund 3 000 €", "money", "savings", 3000, {
+      start_value: 1800,
+      start_date: dayOffset(-300),
+      deadline: dayOffset(-40),
+    }),
+    goal("Run a 5K under 25 minutes", "health", "manual", 1, { progress: 1, deadline: dayOffset(-20) }),
+  ];
 }
 
 type Tables = Record<string, Row[]>;
@@ -369,6 +446,7 @@ export function seedTables(project: DemoProject): Tables {
       created_at: new Date().toISOString(),
     })),
     fs_nodes: seedFileSystem(),
+    goals: seedGoals(habits, projects),
   };
 }
 

@@ -72,6 +72,7 @@ The header has a clock, the weather in Tallinn and an animated WebGL sky that ch
 - **Quick Notes**: a single rich-text scratchpad (Tiptap) with headings and bullet or numbered lists that saves as you type.
 - **File system**: folders and rich-text files in a tree. Drag to move and reorder. **Open document** shows a file as a page at its own address (`/doc/<id>`), like a word processor; edits in either window reach the other.
 - **Wishlist**: things to buy someday, as a plain list. It is the same list as FinanceTracker's Wishlist, so a wish added or changed in either app shows up in the other. A wish has a name and, if you like, a shop link and a price; click any of them to change it in place. The header adds up the prices. The cross on a row asks what happened: **Ostetud** (bought) adds the price as an expense in the chosen FinanceTracker category and moves the wish to FinanceTracker's "Bought" list, **Eemalda** (remove) deletes it. A wish needs a price before it can be marked bought.
+- **Goals**: goals grouped by area (health, money, work, personal). Progress comes from where the work already happens: a habit's ticks since the goal began, the bank balance, the share of a project's tasks done or whether a wish was bought; other goals are counted by hand with + and − or a tick. Each meter has a mark where the goal should be today if progress ran evenly from its start to the deadline, and the row says how many days ahead or behind it is. A goal that reaches its target moves to **Saavutatud** (achieved). The table is in `supabase/goals.sql`.
 - **Delfi korvpall**: the latest basketball news from [sport.delfi.ee](https://sport.delfi.ee).
 
 <table>
@@ -81,6 +82,9 @@ The header has a clock, the weather in Tallinn and an animated WebGL sky that ch
   </tr>
   <tr>
     <td colspan="2"><img src="docs/screenshots/wishlist.png" alt="Wishlist: a list of wishes with shop links, prices and a running total"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/goals.png" alt="Goals: goals grouped by area, each with a segmented meter, a mark for where it should be today and how many days ahead or behind it is"></td>
   </tr>
 </table>
 

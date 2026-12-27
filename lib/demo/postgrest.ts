@@ -26,6 +26,7 @@ const DEFAULTS: Record<string, () => Row> = {
   habits: () => ({ parent_id: null, archived_at: null }),
   fs_nodes: () => ({ content: null, position: 0, updated_at: new Date().toISOString() }),
   wishlist_items: () => ({ url: null, price: null, bought_at: null }),
+  goals: () => ({ area: "personal", kind: "manual", source_id: null, progress: 0, start_value: 0, deadline: null }),
 };
 
 // Unikaalsusreeglid, mida UI vigade kaudu näitab (useFileSystem: sama nimi samas kaustas).

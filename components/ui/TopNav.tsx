@@ -113,7 +113,7 @@ export function TopNav<T extends string>({ views, leagues, active, onSelect, bad
                 aria-current={isActive ? "page" : undefined}
                 aria-label={badge ? `${label}, ${badge.label}` : label}
                 data-nav-active={isActive ? "" : undefined}
-                className={`nav-link relative inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-sm lg:px-3 font-medium ${FOCUS_RING} ${
+                className={`nav-link relative inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-sm lg:px-2.5 xl:px-3 font-medium ${FOCUS_RING} ${
                   isActive ? "text-foreground" : "text-muted hover:text-foreground"
                 }`}
               >
@@ -249,13 +249,13 @@ function LeagueMenu<T extends string>({
         aria-controls={panelId}
         aria-label={activeLeague ? `Korvpall: ${activeLeague.label}` : "Korvpall"}
         data-nav-active={activeLeague ? "" : undefined}
-        className={`nav-link nav-trigger relative inline-flex h-8 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-2 text-sm lg:px-3 font-medium ${FOCUS_RING} ${
+        className={`nav-link nav-trigger relative inline-flex h-8 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-2 text-sm lg:px-2.5 xl:px-3 font-medium ${FOCUS_RING} ${
           activeLeague || open ? "text-foreground" : "text-muted hover:text-foreground"
         }`}
       >
         {activeLeague?.logo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={activeLeague.logo} alt="" width={20} height={20} className="h-5 w-5 object-contain" />
+          <img src={activeLeague.logo} alt="" width={20} height={20} className="hidden h-5 w-5 object-contain xl:block" />
         ) : (
           <LogoStack leagues={leagues} />
         )}
@@ -317,9 +317,10 @@ function LeagueMenu<T extends string>({
 }
 
 // Kui ükski liiga pole valitud, näitab nupp kõiki logosid kattuva virnana; hoveril hargneb virn keskelt laiali.
+// Logod alates 1280 px: kitsamal ekraanil ei mahuks vaadete riba muidu ühele reale.
 function LogoStack<T extends string>({ leagues }: { leagues: SideMenuItem<T>[] }) {
   return (
-    <span className="flex" style={{ "--mid": (leagues.length - 1) / 2 } as CSSProperties} aria-hidden>
+    <span className="hidden xl:flex" style={{ "--mid": (leagues.length - 1) / 2 } as CSSProperties} aria-hidden>
       {leagues.map(({ id, logo }, i) =>
         logo ? (
           <span

@@ -10,10 +10,11 @@ import { QuickNotesWidget } from "@/components/widgets/QuickNotesWidget";
 import { TaskManagerWidget } from "@/components/widgets/TaskManagerWidget";
 import { FileSystemWidget } from "@/components/widgets/FileSystemWidget";
 import { WishlistWidget } from "@/components/widgets/WishlistWidget";
+import { GoalsWidget } from "@/components/widgets/GoalsWidget";
 import { DelfiBasketballWidget } from "@/components/widgets/DelfiBasketballWidget";
 import { EstLatWidget, EuroLeagueWidget, EuropeCupWidget, NbaWidget } from "@/components/widgets/NbaWidget";
 
-export type DashboardContext = "personal" | "habits" | "taskmanager" | "notes" | "files" | "wishlist" | "delfi" | "nba" | "euroleague" | "estlat" | "europecup";
+export type DashboardContext = "personal" | "habits" | "taskmanager" | "notes" | "files" | "wishlist" | "goals" | "delfi" | "nba" | "euroleague" | "estlat" | "europecup";
 
 export interface WidgetDefinition {
   id: string;
@@ -38,6 +39,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
   { id: "quick-notes", Component: QuickNotesWidget, colSpan: FULL, context: "notes" },
   { id: "file-system", Component: FileSystemWidget, colSpan: FULL, context: "files" },
   { id: "wishlist", Component: WishlistWidget, colSpan: FULL, context: "wishlist" },
+  { id: "goals", Component: GoalsWidget, colSpan: FULL, context: "goals" },
   { id: "delfi-basketball", Component: DelfiBasketballWidget, colSpan: FULL, context: "delfi" },
   { id: "nba", Component: NbaWidget, colSpan: FULL, context: "nba" },
   { id: "euroleague", Component: EuroLeagueWidget, colSpan: FULL, context: "euroleague" },
