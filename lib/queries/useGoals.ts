@@ -58,6 +58,14 @@ export type NewGoal = Pick<
   | "deadline"
 >;
 
+/** Muudetud väljad. Allika vahetusel alustab eesmärk tänasest: kaasa tulevad start_value, start_date ja
+ *  käsitsi eesmärgil progress. */
+export type GoalEdit = Pick<
+  GoalRow,
+  "id" | "title" | "area" | "kind" | "source_id" | "target" | "deadline"
+> &
+  Partial<Pick<GoalRow, "start_value" | "start_date" | "progress">>;
+
 const GOALS_KEY = ["goals"];
 const PROGRESS_KEY = ["goals", "progress"];
 const COLUMNS =
@@ -237,7 +245,10 @@ async function requireUserId() {
   return userId;
 }
 
-function sourceNameOf(sources: GoalSources | undefined, goal: NewGoal): string | null {
+function sourceNameOf(
+  sources: GoalSources | undefined,
+  goal: Pick<GoalRow, "kind" | "source_id">,
+): string | null {
   const id = goal.source_id;
   if (!sources || !id) return null;
   if (goal.kind === "habit") return sources.habits.find((h) => h.id === id)?.name ?? null;
@@ -313,6 +324,46 @@ export function useSetGoalProgress() {
         return queryClient.invalidateQueries({ queryKey: GOALS_KEY });
       }
     },
+  });
+}
+
+/** Eesmärk pärast muutmist, enne serveri vastust. Uue allika täpne seis (nt tänane märkimine) tuleb uuesti
+ *  laadides; seni on seis alguses. */
+export function editedGoal(goal: Goal, edit: GoalEdit, sources: GoalSources | undefined): Goal {
+  const next = { ...goal, ...edit };
+  if (edit.kind === goal.kind && edit.source_id === goal.source_id) return next;
+  return {
+    ...next,
+    value: next.kind === "manual" ? next.progress : next.start_value,
+    sourceName: sourceNameOf(sources, next),
+    sourceMissing: false,
+  };
+}
+
+/** Optimistlik: muudatus on kohe näha, vea korral võetakse tagasi. */
+export function useUpdateGoal() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, ...fields }: GoalEdit) => {
+      const { error } = await getTasksClient().from("goals").update(fields).eq("id", id);
+      if (error) throw error;
+    },
+    onMutate: async (edit) => {
+      await queryClient.cancelQueries({ queryKey: GOALS_KEY });
+      const previous = queryClient.getQueryData<GoalsData>(GOALS_KEY);
+      if (previous) {
+        queryClient.setQueryData<GoalsData>(GOALS_KEY, {
+          ...previous,
+          goals: previous.goals.map((g) =>
+            g.id === edit.id ? editedGoal(g, edit, previous.sources) : g,
+          ),
+        });
+      }
+      return { previous };
+    },
+    onError: (_error, _edit, context) => queryClient.setQueryData(GOALS_KEY, context?.previous),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: GOALS_KEY }),
   });
 }
 

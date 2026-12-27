@@ -16,6 +16,7 @@ import {
   FolderKanban,
   Gift,
   Minus,
+  Pencil,
   PiggyBank,
   Plus,
   Repeat,
@@ -37,6 +38,7 @@ import { newWishlistId as newId } from "@/lib/queries/useWishlist";
 import {
   MAX_TITLE_LENGTH,
   daysBetween,
+  editedGoal,
   goalPace,
   isAchieved,
   isBinary,
@@ -44,8 +46,10 @@ import {
   useDeleteGoal,
   useGoals,
   useSetGoalProgress,
+  useUpdateGoal,
   type Goal,
   type GoalArea,
+  type GoalEdit,
   type GoalKind,
   type GoalPace,
   type GoalSources,
@@ -170,9 +174,11 @@ export function GoalsWidget() {
   const add = useAddGoal();
   const setProgress = useSetGoalProgress();
   const remove = useDeleteGoal();
+  const update = useUpdateGoal();
   const titleRef = useRef<HTMLInputElement>(null);
 
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
   const [lingering, setLingering] = useState<string[]>([]);
   const timers = useRef(new Map<string, number>());
   useEffect(() => {
@@ -206,8 +212,8 @@ export function GoalsWidget() {
     setLingering((ids) => ids.filter((x) => x !== id));
   }
 
-  function changeProgress(goal: Goal, progress: number) {
-    const nowDone = progress >= goal.target;
+  /** Aktiivsete all täis saanud eesmärk jääb hetkeks paigale; tagasi alla sihi kukkunud lahkub ootamisest. */
+  function settle(goal: Goal, nowDone: boolean) {
     if (tab === "active" && nowDone && !isAchieved(goal)) {
       setLingering((ids) => [...ids, goal.id]);
       window.clearTimeout(timers.current.get(goal.id));
@@ -218,7 +224,27 @@ export function GoalsWidget() {
     } else if (!nowDone && lingering.includes(goal.id)) {
       stopLinger(goal.id);
     }
+  }
+
+  function changeProgress(goal: Goal, progress: number) {
+    settle(goal, progress >= goal.target);
     setProgress.mutate({ id: goal.id, progress });
+  }
+
+  function openEdit(id: string | null) {
+    setEditId(id);
+    if (id) setConfirmId(null);
+  }
+
+  function saveEdit(goal: Goal, edit: GoalEdit) {
+    setEditId(null);
+    settle(goal, isAchieved(editedGoal(goal, edit, data?.sources)));
+    update.mutate(edit);
+  }
+
+  function switchTab(next: Tab) {
+    setTab(next);
+    setEditId(null);
   }
 
   function deleteGoal(id: string) {
@@ -229,7 +255,7 @@ export function GoalsWidget() {
 
   const code = (error as { code?: string } | null)?.code;
   const missingTable = code === "42P01" || code === "PGRST205";
-  const failed = add.error || setProgress.error || remove.error;
+  const failed = add.error || setProgress.error || remove.error || update.error;
 
   let rowIndex = 0;
 
@@ -239,10 +265,10 @@ export function GoalsWidget() {
         <div className="flex items-center gap-5">
           <WidgetTitle icon={Target}>Goals</WidgetTitle>
           <div className="flex gap-1">
-            <TabButton active={tab === "active"} onClick={() => setTab("active")}>
+            <TabButton active={tab === "active"} onClick={() => switchTab("active")}>
               Aktiivsed
             </TabButton>
-            <TabButton active={tab === "done"} onClick={() => setTab("done")}>
+            <TabButton active={tab === "done"} onClick={() => switchTab("done")}>
               Saavutatud
             </TabButton>
           </div>
@@ -324,9 +350,13 @@ export function GoalsWidget() {
                       goal={goal}
                       index={rowIndex++}
                       today={today}
+                      sources={data?.sources}
                       lingering={lingering.includes(goal.id)}
                       confirming={confirmId === goal.id}
+                      editing={editId === goal.id}
                       onConfirm={(open) => setConfirmId(open ? goal.id : null)}
+                      onEdit={(open) => openEdit(open ? goal.id : null)}
+                      onSave={(edit) => saveEdit(goal, edit)}
                       onProgress={(progress) => changeProgress(goal, progress)}
                       onDelete={() => deleteGoal(goal.id)}
                     />
@@ -406,9 +436,13 @@ interface GoalItemProps {
   goal: Goal;
   index: number;
   today: string;
+  sources: GoalSources | undefined;
   lingering: boolean;
   confirming: boolean;
+  editing: boolean;
   onConfirm: (open: boolean) => void;
+  onEdit: (open: boolean) => void;
+  onSave: (edit: GoalEdit) => void;
   onProgress: (progress: number) => void;
   onDelete: () => void;
 }
@@ -417,9 +451,13 @@ function GoalItem({
   goal,
   index,
   today,
+  sources,
   lingering,
   confirming,
+  editing,
   onConfirm,
+  onEdit,
+  onSave,
   onProgress,
   onDelete,
 }: GoalItemProps) {
@@ -431,6 +469,8 @@ function GoalItem({
     (goal.sourceName ? habitIcon(goal.sourceName) : null) ??
     KIND_ICON[goal.kind];
   const trashRef = useRef<HTMLButtonElement>(null);
+  const pencilRef = useRef<HTMLButtonElement>(null);
+  const editTitleRef = useRef<HTMLInputElement>(null);
   // Viivitusel on lagi, et pika nimekirja viimane rida ei jääks ootama.
   const delay = 60 + Math.min(index, 12) * 45;
 
@@ -439,100 +479,131 @@ function GoalItem({
     requestAnimationFrame(() => trashRef.current?.focus());
   }
 
+  /** Muutmise järel tagasi pliiatsile; teise valdkonda viidud rida on uus ja fookus jääb lehele. */
+  const focusPencil = () => requestAnimationFrame(() => pencilRef.current?.focus());
+
   return (
     <li
       className="animate-rise-in"
       style={{ animationDelay: `${delay}ms`, "--row-delay": `${delay}ms` } as CSSProperties}
     >
-      <div
-        data-linger={lingering || undefined}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && confirming) cancel();
-        }}
-        className="goal-row group/row rounded-xl px-2 py-2.5 focus-within:bg-[rgb(var(--tone)/0.07)] hover:bg-[rgb(var(--tone)/0.07)] sm:px-3"
-      >
-        <span className="goal-icon flex h-9 w-9 items-center justify-center rounded-lg bg-[rgb(var(--tone)/0.12)] text-[rgb(var(--tone))] transition-[background-color,transform] duration-150 group-hover/row:scale-105 group-hover/row:bg-[rgb(var(--tone)/0.2)]">
-          <Icon className="h-4 w-4" strokeWidth={2} aria-hidden />
-        </span>
-
-        <div className="goal-title min-w-0">
-          <p className="truncate text-sm font-medium text-foreground" title={goal.title}>
-            {goal.title}
-          </p>
-          <p className={`truncate text-xs ${goal.sourceMissing ? "text-flame/80" : "text-muted"}`}>
-            {sourceLine(goal)}
-          </p>
-        </div>
-
-        <GoalMeter goal={goal} achieved={achieved} pace={pace} />
-
-        <span
-          className={`goal-value text-right font-mono text-xs tabular-nums transition-colors duration-300 ${
-            achieved ? "text-positive" : "text-foreground"
-          }`}
+      {editing && sources ? (
+        <GoalForm
+          sources={sources}
+          today={today}
+          titleRef={editTitleRef}
+          editing={goal}
+          onSave={(edit) => {
+            onSave(edit);
+            focusPencil();
+          }}
+          onCancel={() => {
+            onEdit(false);
+            focusPencil();
+          }}
+        />
+      ) : (
+        <div
+          data-linger={lingering || undefined}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && confirming) cancel();
+          }}
+          className="goal-row group/row rounded-xl px-2 py-2.5 focus-within:bg-[rgb(var(--tone)/0.07)] hover:bg-[rgb(var(--tone)/0.07)] sm:px-3"
         >
-          {valueText(goal)}
-        </span>
+          <span className="goal-icon flex h-9 w-9 items-center justify-center rounded-lg bg-[rgb(var(--tone)/0.12)] text-[rgb(var(--tone))] transition-[background-color,transform] duration-150 group-hover/row:scale-105 group-hover/row:bg-[rgb(var(--tone)/0.2)]">
+            <Icon className="h-4 w-4" strokeWidth={2} aria-hidden />
+          </span>
 
-        {/* Telefonis seis ja nupud ühes reas meetri all; laial ekraanil on goal-foot display: contents. */}
-        <div className="goal-foot">
-          <div className="goal-meta flex items-center gap-3 font-mono text-xs lg:justify-end">
-            <StatusLabel status={status} />
-            <span className="shrink-0 text-muted lg:w-[4.75rem] lg:text-right">
-              {goal.deadline ? formatDay(goal.deadline, today) : ""}
-            </span>
+          <div className="goal-title min-w-0">
+            <p className="truncate text-sm font-medium text-foreground" title={goal.title}>
+              {goal.title}
+            </p>
+            <p
+              className={`truncate text-xs ${goal.sourceMissing ? "text-flame/80" : "text-muted"}`}
+            >
+              {sourceLine(goal)}
+            </p>
           </div>
 
-          <div className="goal-actions flex items-center justify-end gap-1">
-            {confirming ? (
-              <>
-                <button
-                  type="button"
-                  autoFocus
-                  onClick={onDelete}
-                  className="h-11 cursor-pointer rounded-lg bg-destructive/15 px-3 text-xs font-medium text-destructive outline-none transition-[background-color,transform] duration-150 hover:bg-destructive/25 focus-visible:ring-2 focus-visible:ring-destructive/60 active:scale-95 lg:h-9"
-                >
-                  Kustuta
-                </button>
-                <IconButton label="Tühista" onClick={cancel}>
-                  <X className="h-4 w-4" aria-hidden />
-                </IconButton>
-              </>
-            ) : (
-              <>
-                {goal.kind === "manual" &&
-                  (isBinary(goal) ? (
-                    <CheckToggle goal={goal} onToggle={() => onProgress(achieved ? 0 : 1)} />
-                  ) : (
-                    <>
-                      <IconButton
-                        label={`Vähenda: ${goal.title}`}
-                        disabled={goal.progress <= 0}
-                        onClick={() => onProgress(Math.max(0, goal.progress - 1))}
-                      >
-                        <Minus className="h-4 w-4" aria-hidden />
-                      </IconButton>
-                      <IconButton
-                        label={`Lisa 1: ${goal.title}`}
-                        onClick={() => onProgress(goal.progress + 1)}
-                      >
-                        <Plus className="h-4 w-4" aria-hidden />
-                      </IconButton>
-                    </>
-                  ))}
-                <IconButton
-                  label={`Kustuta eesmärk: ${goal.title}`}
-                  buttonRef={trashRef}
-                  onClick={() => onConfirm(true)}
-                  className="hover:!text-destructive focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden />
-                </IconButton>
-              </>
-            )}
+          <GoalMeter goal={goal} achieved={achieved} pace={pace} />
+
+          <span
+            className={`goal-value text-right font-mono text-xs tabular-nums transition-colors duration-300 ${
+              achieved ? "text-positive" : "text-foreground"
+            }`}
+          >
+            {valueText(goal)}
+          </span>
+
+          {/* Telefonis seis ja nupud ühes reas meetri all; laial ekraanil on goal-foot display: contents. */}
+          <div className="goal-foot">
+            <div className="goal-meta flex items-center gap-3 font-mono text-xs lg:justify-end">
+              <StatusLabel status={status} />
+              <span className="shrink-0 text-muted lg:w-[4.75rem] lg:text-right">
+                {goal.deadline ? formatDay(goal.deadline, today) : ""}
+              </span>
+            </div>
+
+            <div className="goal-actions flex items-center justify-end gap-1">
+              {confirming ? (
+                <>
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={onDelete}
+                    className="h-11 cursor-pointer rounded-lg bg-destructive/15 px-3 text-xs font-medium text-destructive outline-none transition-[background-color,transform] duration-150 hover:bg-destructive/25 focus-visible:ring-2 focus-visible:ring-destructive/60 active:scale-95 lg:h-9"
+                  >
+                    Kustuta
+                  </button>
+                  <IconButton label="Tühista" onClick={cancel}>
+                    <X className="h-4 w-4" aria-hidden />
+                  </IconButton>
+                </>
+              ) : (
+                <>
+                  {goal.kind === "manual" &&
+                    (isBinary(goal) ? (
+                      <CheckToggle goal={goal} onToggle={() => onProgress(achieved ? 0 : 1)} />
+                    ) : (
+                      <>
+                        <IconButton
+                          label={`Vähenda: ${goal.title}`}
+                          disabled={goal.progress <= 0}
+                          onClick={() => onProgress(Math.max(0, goal.progress - 1))}
+                        >
+                          <Minus className="h-4 w-4" aria-hidden />
+                        </IconButton>
+                        <IconButton
+                          label={`Lisa 1: ${goal.title}`}
+                          onClick={() => onProgress(goal.progress + 1)}
+                        >
+                          <Plus className="h-4 w-4" aria-hidden />
+                        </IconButton>
+                      </>
+                    ))}
+                  <IconButton
+                    label={`Muuda eesmärki: ${goal.title}`}
+                    buttonRef={pencilRef}
+                    disabled={!sources}
+                    onClick={() => onEdit(true)}
+                    className={HOVER_REVEAL}
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden />
+                  </IconButton>
+                  <IconButton
+                    label={`Kustuta eesmärk: ${goal.title}`}
+                    buttonRef={trashRef}
+                    onClick={() => onConfirm(true)}
+                    className={`hover:!text-destructive ${HOVER_REVEAL}`}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                  </IconButton>
+                </>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </li>
   );
 }
@@ -642,6 +713,10 @@ function StatusLabel({ status }: { status: Status }) {
   return <span className={`whitespace-nowrap transition-colors duration-300 ${tone}`}>{text}</span>;
 }
 
+/** Pliiats ja prügikast ilmuvad hiirega rea kohal; puuteekraanil on need alati näha. */
+const HOVER_REVEAL =
+  "focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100";
+
 // Nupp on telefonis 44 px, laial ekraanil hiirega 36 px.
 const ICON_BUTTON =
   "flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted outline-none transition-[color,background-color,transform,opacity] duration-150 hover:bg-white/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent-bright/70 active:scale-90 disabled:cursor-default disabled:opacity-40 disabled:active:scale-100 lg:h-9 lg:w-9";
@@ -703,7 +778,7 @@ function CheckToggle({ goal, onToggle }: { goal: Goal; onToggle: () => void }) {
   );
 }
 
-// --- Lisamine ---------------------------------------------------------------------------------------------
+// --- Lisamine ja muutmine ---------------------------------------------------------------------------------
 
 /** "12,5", "1 000", "€ 5" → arv. null = tühi, undefined = vigane või mitte üle nulli. */
 function parseAmount(input: string): number | null | undefined {
@@ -719,6 +794,13 @@ function parseSource(value: string): { kind: GoalKind; id: string | null } {
   const [kind, id] = value.split(":") as [GoalKind, string | undefined];
   return { kind, id: id ?? null };
 }
+
+const sourceValue = (goal: Pick<Goal, "kind" | "source_id">) =>
+  goal.source_id ? `${goal.kind}:${goal.source_id}` : goal.kind;
+
+/** Sihi väli muutmisel: käsitsi jah/ei eesmärgil tühi nagu lisamisel. */
+const targetText = (goal: Goal) =>
+  goal.kind === "manual" && goal.target === 1 ? "" : String(goal.target);
 
 function sourceOption(sources: GoalSources, kind: GoalKind, id: string | null) {
   if (kind === "habit") {
@@ -736,20 +818,26 @@ function sourceOption(sources: GoalSources, kind: GoalKind, id: string | null) {
   return { name: null, start: kind === "savings" ? sources.bankBalance : 0 };
 }
 
-interface GoalFormProps {
+type GoalFormProps = {
   sources: GoalSources;
   today: string;
   titleRef: RefObject<HTMLInputElement | null>;
-  onAdd: (goal: NewGoal) => void;
-}
+} & (
+  | { onAdd: (goal: NewGoal) => void }
+  | { editing: Goal; onSave: (edit: GoalEdit) => void; onCancel: () => void }
+);
 
-function GoalForm({ sources, today, titleRef, onAdd }: GoalFormProps) {
-  const [title, setTitle] = useState("");
-  const [area, setArea] = useState<GoalArea>("personal");
-  const [areaTouched, setAreaTouched] = useState(false);
-  const [source, setSource] = useState("manual");
-  const [target, setTarget] = useState("");
-  const [deadline, setDeadline] = useState("");
+function GoalForm(props: GoalFormProps) {
+  const { sources, today, titleRef } = props;
+  const editing = "editing" in props ? props.editing : null;
+  const initialSource = editing ? sourceValue(editing) : "manual";
+  const [title, setTitle] = useState(editing?.title ?? "");
+  const [area, setArea] = useState<GoalArea>(editing?.area ?? "personal");
+  // Muutmisel on valdkond juba valitud: allika vahetus seda ei muuda.
+  const [areaTouched, setAreaTouched] = useState(editing !== null);
+  const [source, setSource] = useState(initialSource);
+  const [target, setTarget] = useState(editing ? targetText(editing) : "");
+  const [deadline, setDeadline] = useState(editing?.deadline ?? "");
   const [focused, setFocused] = useState(false);
   const [problem, setProblem] = useState<{
     field: "target" | "deadline" | "source";
@@ -757,13 +845,25 @@ function GoalForm({ sources, today, titleRef, onAdd }: GoalFormProps) {
   } | null>(null);
   const targetRef = useRef<HTMLInputElement>(null);
   /** Allikast võetud nimi: teise allika valimine vahetab selle, kasutaja enda kirjutatud nime mitte. */
-  const autoTitle = useRef<string | null>(null);
+  const autoTitle = useRef<string | null>(
+    editing && editing.title === editing.sourceName ? editing.title : null,
+  );
 
   const { kind, id } = parseSource(source);
   const option = sourceOption(sources, kind, id);
+  // Muutmisel jääb kehtima ka allikas, mida valikus enam pole (lõpetatud projekt, arhiveeritud harjumus).
+  const keepsSource = editing !== null && source === initialSource;
+  const currentMissing =
+    editing !== null && !sourceOption(sources, editing.kind, editing.source_id);
   const needsTarget = kind === "manual" || kind === "habit" || kind === "savings";
-  const expanded = focused || title.trim() !== "";
+  const expanded = editing !== null || focused || title.trim() !== "";
   const SourceIcon = KIND_ICON[kind];
+  const sourceText =
+    editing && keepsSource && !option
+      ? sourceLine(editing)
+      : option?.name
+        ? `${KIND_LABEL[kind]}: ${option.name}`
+        : KIND_LABEL[kind];
 
   function pickSource(value: string) {
     setSource(value);
@@ -791,7 +891,7 @@ function GoalForm({ sources, today, titleRef, onAdd }: GoalFormProps) {
       titleRef.current?.focus();
       return;
     }
-    if (!option) return fail("source", "Valitud allikat enam pole, vali uus.");
+    if (!option && !keepsSource) return fail("source", "Valitud allikat enam pole, vali uus.");
 
     let goalTarget = kind === "project" ? 100 : 1;
     if (needsTarget) {
@@ -807,26 +907,48 @@ function GoalForm({ sources, today, titleRef, onAdd }: GoalFormProps) {
       if (kind === "habit" && !Number.isInteger(goalTarget)) {
         return fail("target", "Harjumuse siht on täisarv.");
       }
-      if (kind === "savings" && goalTarget <= sources.bankBalance) {
+      // Säästusiht on üle alguse: uuel eesmärgil praegune saldo, muudetaval see, millest alustati.
+      const floor = editing && keepsSource ? editing.start_value : sources.bankBalance;
+      if (kind === "savings" && goalTarget <= floor) {
         return fail(
           "target",
-          `Siht peab olema üle praeguse saldo (${EUROS.format(sources.bankBalance)} €).`,
+          `Siht peab olema üle ${keepsSource ? "algse" : "praeguse"} saldo (${EUROS.format(floor)} €).`,
         );
       }
     }
-    if (deadline && deadline < today) return fail("deadline", "Tähtaeg ei saa olla minevikus.");
+    // Möödunud tähtaeg jääb muutmisel alles, kui seda ei puututa ja eesmärk ei alusta tänasest uuesti.
+    const deadlineChanged = deadline !== (editing?.deadline ?? "");
+    if (deadline && deadline < today && (deadlineChanged || !keepsSource)) {
+      return fail("deadline", "Tähtaeg ei saa olla minevikus.");
+    }
 
-    onAdd({
-      id: newId(),
+    const fields = {
       title: trimmed,
       area,
       kind,
       source_id: id,
       target: goalTarget,
-      start_value: option.start,
-      start_date: today,
       deadline: deadline || null,
-    });
+    };
+    const start = option?.start ?? 0;
+
+    if ("onSave" in props) {
+      const goal = props.editing;
+      if (keepsSource) return props.onSave({ id: goal.id, ...fields });
+      // Uus allikas: eesmärk alustab tänasest. Käsitsi jätkab harjumuse ja soovi seisust, euro ja protsent
+      // on teises ühikus.
+      const carried =
+        kind === "manual" && (goal.kind === "habit" || goal.kind === "wish") ? goal.value : 0;
+      return props.onSave({
+        id: goal.id,
+        ...fields,
+        start_value: kind === "manual" ? carried : start,
+        start_date: today,
+        ...(kind === "manual" ? { progress: carried } : {}),
+      });
+    }
+
+    props.onAdd({ id: newId(), ...fields, start_value: start, start_date: today });
     setTitle("");
     autoTitle.current = null;
     setTarget("");
@@ -851,24 +973,41 @@ function GoalForm({ sources, today, titleRef, onAdd }: GoalFormProps) {
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
       }}
-      className="rounded-xl border border-white/10 bg-white/[0.03] p-1.5 transition-colors duration-200 focus-within:border-accent/40"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && "onCancel" in props) {
+          e.preventDefault();
+          props.onCancel();
+        }
+      }}
+      className={`rounded-xl border p-1.5 transition-colors duration-200 ${
+        editing
+          ? "border-[rgb(var(--tone)/0.35)] bg-[rgb(var(--tone)/0.06)]"
+          : "border-white/10 bg-white/[0.03] focus-within:border-accent/40"
+      }`}
     >
       <div className="flex items-center gap-1.5">
         <label className="flex min-w-0 flex-1 items-center gap-2 pl-2">
-          <Plus className="h-4 w-4 shrink-0 text-accent" aria-hidden />
+          {editing ? (
+            <Pencil className="h-4 w-4 shrink-0 text-[rgb(var(--tone))]" aria-hidden />
+          ) : (
+            <Plus className="h-4 w-4 shrink-0 text-accent" aria-hidden />
+          )}
           <span className="sr-only">Eesmärgi nimi</span>
           <input
             ref={titleRef}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={MAX_TITLE_LENGTH}
-            placeholder="Uus eesmärk, nt Jookse poolmaraton"
+            autoFocus={editing !== null}
+            placeholder={editing ? "Eesmärgi nimi" : "Uus eesmärk, nt Jookse poolmaraton"}
             className="h-9 w-full min-w-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted/60"
           />
         </label>
-        <Button type="submit" disabled={!title.trim()} className="h-9 shrink-0">
-          Lisa
-        </Button>
+        {!editing && (
+          <Button type="submit" disabled={!title.trim()} className="h-9 shrink-0">
+            Lisa
+          </Button>
+        )}
       </div>
 
       {expanded && (
@@ -903,9 +1042,7 @@ function GoalForm({ sources, today, titleRef, onAdd }: GoalFormProps) {
             }`}
           >
             <SourceIcon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span className="max-w-[14rem] truncate">
-              {option?.name ? `${KIND_LABEL[kind]}: ${option.name}` : KIND_LABEL[kind]}
-            </span>
+            <span className="max-w-[14rem] truncate">{sourceText}</span>
             <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <select
               value={source}
@@ -914,6 +1051,9 @@ function GoalForm({ sources, today, titleRef, onAdd }: GoalFormProps) {
               title="Kust edenemine tuleb"
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [color-scheme:dark]"
             >
+              {editing && currentMissing && (
+                <option value={initialSource}>{sourceLine(editing)}</option>
+              )}
               <option value="manual">Käsitsi</option>
               <option value="savings">Pangasaldo ({EUROS.format(sources.bankBalance)} €)</option>
               {sources.habits.length > 0 && (
@@ -992,6 +1132,17 @@ function GoalForm({ sources, today, titleRef, onAdd }: GoalFormProps) {
         <p role="alert" className="px-2 pb-1 pt-1.5 text-xs text-destructive">
           {problem.text}
         </p>
+      )}
+
+      {"onCancel" in props && (
+        <div className="flex justify-end gap-1.5 px-1 pb-0.5 pt-1.5">
+          <Button type="button" variant="ghost" onClick={props.onCancel} className="h-9">
+            Tühista
+          </Button>
+          <Button type="submit" disabled={!title.trim()} className="h-9">
+            Salvesta
+          </Button>
+        </div>
       )}
     </form>
   );
