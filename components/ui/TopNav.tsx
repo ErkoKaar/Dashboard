@@ -113,7 +113,7 @@ export function TopNav<T extends string>({ views, leagues, active, onSelect, bad
                 aria-current={isActive ? "page" : undefined}
                 aria-label={badge ? `${label}, ${badge.label}` : label}
                 data-nav-active={isActive ? "" : undefined}
-                className={`nav-link relative inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-medium ${FOCUS_RING} ${
+                className={`nav-link relative inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-sm lg:px-3 font-medium ${FOCUS_RING} ${
                   isActive ? "text-foreground" : "text-muted hover:text-foreground"
                 }`}
               >
@@ -249,7 +249,7 @@ function LeagueMenu<T extends string>({
         aria-controls={panelId}
         aria-label={activeLeague ? `Korvpall: ${activeLeague.label}` : "Korvpall"}
         data-nav-active={activeLeague ? "" : undefined}
-        className={`nav-link nav-trigger relative inline-flex h-8 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-3 text-sm font-medium ${FOCUS_RING} ${
+        className={`nav-link nav-trigger relative inline-flex h-8 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-2 text-sm lg:px-3 font-medium ${FOCUS_RING} ${
           activeLeague || open ? "text-foreground" : "text-muted hover:text-foreground"
         }`}
       >

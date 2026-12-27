@@ -226,7 +226,7 @@ export default function DashboardPage() {
     <main className="mx-auto max-w-[1600px] px-4 pb-16 pt-4 md:px-8 md:pt-8">
       <header className="mb-10 sm:mb-14">
         {/* Telefonis: külgmenüü + väljalogimine esimesel real, aeg/ilm teisel.
-            Alates md: vaadete riba omal real, aeg/ilm ja väljalogimine all; alates 1400 px kõik ühel real. */}
+            Alates md: vaadete riba omal real, aeg/ilm ja väljalogimine all; alates 1440 px kõik ühel real (kuni 1535 px ilma kirjelduseta). */}
         <div className="flex flex-wrap items-center gap-3">
           <SideMenu
             items={CONTEXTS}
@@ -234,12 +234,12 @@ export default function DashboardPage() {
             onSelect={selectContext}
             triggerClassName="md:hidden"
           />
-          <div className="hidden md:block md:basis-full min-[1400px]:basis-auto">
+          <div className="hidden md:block md:basis-full min-[1440px]:basis-auto">
             <DesktopNav active={navContext} onSelect={selectContext} />
           </div>
 
           {/* Lapsed on relative, et jääda .liquid-glass hägu-pseudoelemendi kohale. */}
-          <div className="order-last w-full sm:order-none sm:ml-auto sm:w-auto md:ml-0 min-[1400px]:ml-auto">
+          <div className="order-last w-full sm:order-none sm:ml-auto sm:w-auto md:ml-0 min-[1440px]:ml-auto">
             <div className="liquid-glass inline-flex h-10 items-center divide-x divide-white/15 rounded-full px-1 text-sm [&>*]:relative [&>*]:px-3">
               <ClockWidget />
               <p className="text-muted">{today}</p>
@@ -251,13 +251,13 @@ export default function DashboardPage() {
             // Demos väljalogimist pole; nupu kohal on viide koodile.
             <a
               href="https://github.com/ErkoKaar/Dashboard"
-              className="ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm font-medium text-muted transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.08] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:ml-0 md:ml-auto min-[1400px]:ml-0"
+              className="ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm font-medium text-muted transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.08] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:ml-0 md:ml-auto min-[1440px]:ml-0"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
               Demo · GitHub
             </a>
           ) : (
-            <Button variant="ghost" onClick={() => signOut()} className="ml-auto h-10 shrink-0 !rounded-full sm:ml-0 md:ml-auto min-[1400px]:ml-0">
+            <Button variant="ghost" onClick={() => signOut()} className="ml-auto h-10 shrink-0 !rounded-full sm:ml-0 md:ml-auto min-[1440px]:ml-0">
               <LogOut className="h-4 w-4" aria-hidden />
               Logi välja
             </Button>

@@ -14,7 +14,8 @@ export function WeatherWidget() {
       <span className="font-medium tabular-nums text-foreground">
         {Math.round(data.temperature)}°C
       </span>
-      <span className="hidden lg:inline">{data.description}</span>
+      {/* 1440–1535 px on päis ühel real ja kirjeldus ei mahu (page.tsx). */}
+      <span className="hidden lg:inline min-[1440px]:hidden 2xl:inline">{data.description}</span>
     </p>
   );
 }
