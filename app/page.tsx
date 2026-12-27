@@ -8,6 +8,7 @@ import { WeatherWidget } from "@/components/widgets/WeatherWidget";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { Button } from "@/components/ui/Button";
 import { SideMenu, SideMenuItem } from "@/components/ui/SideMenu";
+import { TopNav } from "@/components/ui/TopNav";
 import { useAuth } from "@/providers/AuthProvider";
 import { useCalendarEvents } from "@/lib/queries/useCalendarEvents";
 import { DashboardContext, WIDGET_REGISTRY } from "@/lib/widgets";
@@ -15,18 +16,22 @@ import { getGreeting } from "@/lib/date";
 import { IS_DEMO } from "@/lib/demo/mode";
 import profilePhoto from "@/app/images/CVpilt.jpeg";
 
-const CONTEXTS: SideMenuItem<DashboardContext>[] = [
+const VIEWS: SideMenuItem<DashboardContext>[] = [
   { id: "personal", label: "Personal", icon: User },
   { id: "habits", label: "Habits", icon: Repeat },
   { id: "taskmanager", label: "Taskmanager", icon: ListChecks },
   { id: "notes", label: "Quick Notes", icon: StickyNote },
   { id: "files", label: "File system", icon: FolderTree },
+];
+const LEAGUES: SideMenuItem<DashboardContext>[] = [
   { id: "delfi", label: "Delfi korvpall", logo: "/leagues/delfi-sport.png" },
   { id: "nba", label: "NBA", logo: "/leagues/nba.png" },
   { id: "euroleague", label: "EuroLeague", logo: "/leagues/euroleague.png" },
   { id: "estlat", label: "Est-Lat Liiga", logo: "/leagues/estlat.png" },
   { id: "europecup", label: "Europe Cup", logo: "/leagues/europecup.png" },
 ];
+// Telefoni külgmenüüs on kõik vaated ühes nimekirjas, arvuti ribal on liigad eraldi dropdownis.
+const CONTEXTS = [...VIEWS, ...LEAGUES];
 
 // Sõnad ilmuvad hägust teravaks. splitText kirjutab h1 sisu ümber, seega kutsuja annab
 // key={greeting}: uus tervitus on uus element ja React ei pea ümberkirjutatud sisu uuendama.
@@ -132,6 +137,8 @@ export default function DashboardPage() {
   const { data: calendarEvents } = useCalendarEvents();
 
   const [dashboardContext, setDashboardContext] = useState<DashboardContext>("personal");
+  // Menüüde valik muutub klõpsul kohe (riba tähis libiseb), vaade alles pärast vana vaate lahkumist.
+  const [navContext, setNavContext] = useState<DashboardContext>("personal");
   // Tervitus on ainult Personal vaates. Pärast esimest vaatevahetust on sissetulek nähtud:
   // tagasi tulles ilmub see kohe, mitte uuesti hägust (vaateid vahetatakse sageli).
   const [introSeen, setIntroSeen] = useState(false);
@@ -142,6 +149,7 @@ export default function DashboardPage() {
 
   // Vana vaade lahkub enne uue renderdamist. Kiire teine valik lahkumise ajal võidab: kehtib viimane.
   function selectContext(id: DashboardContext) {
+    setNavContext(id);
     setIntroSeen(true);
     clearTimeout(leaveTimer.current);
     if (id === dashboardContext) {
@@ -189,12 +197,21 @@ export default function DashboardPage() {
   return (
     <main className="mx-auto max-w-[1600px] px-4 pb-16 pt-4 md:px-8 md:pt-8">
       <header className="mb-10 sm:mb-14">
-        {/* Mobiilis: menüü + väljalogimine esimesel real, aeg/ilm teisel. */}
+        {/* Telefonis: külgmenüü + väljalogimine esimesel real, aeg/ilm teisel.
+            Alates md: vaadete riba omal real, aeg/ilm ja väljalogimine all; alates xl kõik ühel real. */}
         <div className="flex flex-wrap items-center gap-3">
-          <SideMenu items={CONTEXTS} active={dashboardContext} onSelect={selectContext} />
+          <SideMenu
+            items={CONTEXTS}
+            active={navContext}
+            onSelect={selectContext}
+            triggerClassName="md:hidden"
+          />
+          <div className="hidden md:block md:basis-full xl:basis-auto">
+            <TopNav views={VIEWS} leagues={LEAGUES} active={navContext} onSelect={selectContext} />
+          </div>
 
           {/* Lapsed on relative, et jääda .liquid-glass hägu-pseudoelemendi kohale. */}
-          <div className="order-last w-full sm:order-none sm:ml-auto sm:w-auto">
+          <div className="order-last w-full sm:order-none sm:ml-auto sm:w-auto md:ml-0 xl:ml-auto">
             <div className="liquid-glass inline-flex h-10 items-center divide-x divide-white/15 rounded-full px-1 text-sm [&>*]:relative [&>*]:px-3">
               <ClockWidget />
               <p className="text-muted">{today}</p>
@@ -206,13 +223,13 @@ export default function DashboardPage() {
             // Demos väljalogimist pole; nupu kohal on viide koodile.
             <a
               href="https://github.com/ErkoKaar/Dashboard"
-              className="ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm font-medium text-muted transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.08] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:ml-0"
+              className="ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm font-medium text-muted transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.08] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:ml-0 md:ml-auto xl:ml-0"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
               Demo · GitHub
             </a>
           ) : (
-            <Button variant="ghost" onClick={() => signOut()} className="ml-auto h-10 shrink-0 !rounded-full sm:ml-0">
+            <Button variant="ghost" onClick={() => signOut()} className="ml-auto h-10 shrink-0 !rounded-full sm:ml-0 md:ml-auto xl:ml-0">
               <LogOut className="h-4 w-4" aria-hidden />
               Logi välja
             </Button>

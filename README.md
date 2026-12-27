@@ -36,7 +36,7 @@
 
 ## What's inside
 
-The dashboard is one page with a side menu. Each menu item is a view.
+The dashboard is one page with a menu of views. On a computer the views are a bar at the top, with the basketball leagues in a "Korvpall" dropdown; on a phone the menu opens from the side.
 
 ### Personal
 
@@ -228,7 +228,7 @@ NEXT_PUBLIC_DEMO_MODE=1 npm run dev
 
 ```
 app/
-  page.tsx                 The single page: login gate, side menu, header, views
+  page.tsx                 The single page: login gate, menus, header, views
   layout.tsx, manifest.ts  Fonts, providers, sky backdrop, PWA manifest
   api/
     calendar/              Google Calendar (OAuth refresh token)
@@ -242,7 +242,7 @@ app/
 components/
   widgets/                 One component per widget or view
   widgets/nba/             League views shared by NBA, EuroLeague and Est-Lat
-  ui/                      Card, checklist row, side menu, sky, rich-text editor and other primitives
+  ui/                      Card, checklist row, top bar and side menu, sky, rich-text editor and other primitives
 lib/
   queries/                 TanStack Query hooks, one file per data source
   nba/, euroleague/, estlat/

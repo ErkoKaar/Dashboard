@@ -16,11 +16,14 @@ interface SideMenuProps<T extends string> {
   items: SideMenuItem<T>[];
   active: T;
   onSelect: (id: T) => void;
+  /** Peidab ainult avamisnupu (nt arvutis, kus on TopNav). Dialoog jääb alles: kui akent avatud menüüga
+      laiendatakse, ei jää leht nähtamatu modaali taha lukku. */
+  triggerClassName?: string;
 }
 
 // Natiivne <dialog> showModal'iga: fookus jääb paneeli sisse, Esc sulgeb ja taust on inert.
 // Libisemine ja tausta tumenemine on CSS-is (.side-menu, globals.css).
-export function SideMenu<T extends string>({ items, active, onSelect }: SideMenuProps<T>) {
+export function SideMenu<T extends string>({ items, active, onSelect, triggerClassName = "" }: SideMenuProps<T>) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const menuId = useId();
@@ -48,7 +51,7 @@ export function SideMenu<T extends string>({ items, active, onSelect }: SideMenu
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-controls={menuId}
-        className="liquid-glass inline-flex h-10 cursor-pointer items-center gap-2.5 rounded-full pl-3 pr-4 text-sm font-medium text-foreground transition-transform duration-200 active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright"
+        className={`liquid-glass inline-flex h-10 cursor-pointer items-center gap-2.5 rounded-full pl-3 pr-4 text-sm font-medium text-foreground transition-transform duration-200 active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright ${triggerClassName}`}
       >
         {/* Nähtavad lapsed relative, et jääda .liquid-glass hägu-pseudoelemendi kohale (sr-only jääb absolute). */}
         <Menu className="relative h-4 w-4" aria-hidden />

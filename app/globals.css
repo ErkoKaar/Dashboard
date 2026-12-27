@@ -308,6 +308,29 @@ html:has(.side-menu[open]) {
   overflow: hidden;
 }
 
+/* Liigade dropdown (TopNav): kasvab päästiku alt, sisse 180 ms, välja kiiremini 120 ms.
+   visibility peidab suletud paneeli ka fookuse ja ekraanilugeja eest, alles pärast väljumist. */
+.nav-dropdown {
+  transform-origin: top right;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  visibility: hidden;
+  transition:
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    visibility 0s 120ms;
+}
+
+.nav-dropdown[data-open] {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition:
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    visibility 0s;
+}
+
 /* NBA videoaken (RecapPlayer): keskel avanev modaal, seega transform-origin jääb keskele.
    Sisse 200 ms, välja kiiremini 150 ms; ainult opacity ja scale. */
 .recap-dialog {
